@@ -51,12 +51,6 @@ repos:
     enabled: true
     update: true
 
-  # The science-method toolkit. Exposes paper (a map of procedures) and
-  # literature; skills/_shared/ has no SKILL.md and is correctly not linked as
-  # a skill. Its paths (skills/, tools/, skeleton/) are relative to the
-  # installation root, which each paper workspace's AGENTS.md names. The
-  # installed copy may sit on a feature branch until it is merged; updates
-  # pull the checked-out branch, and `branch` applies to a fresh clone only.
   - name: ai-agent-science
     url: git@github.com:darrencroton/ai-agent-science.git
     branch: main
@@ -96,8 +90,7 @@ config_links:
 
   # Linked straight from the skill repo rather than copied into home-config:
   # the hook is code the project-manager skill owns and ships tests for, so a
-  # private copy here drifts from it silently. It did — the live hook sat well
-  # behind the repo and nothing surfaced the gap. Tracking the repo makes the
+  # private copy here drifts from it silently. Tracking the repo makes the
   # hook behave like the rest of the skill, which is already linked this way.
   - name: claude-hook-pm-poll-guard
     src: repos/ai-agent-coder/skills/project-manager/hooks/pm-poll-guard.py
