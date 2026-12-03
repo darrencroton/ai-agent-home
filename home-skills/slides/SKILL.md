@@ -89,7 +89,7 @@ Where the request was silent, decide, and mark the decision **(proposed)**.
 
 **Stop and present the storyboard.** Build only after the user approves it or edits it. Skip this stop only when the user has said to go straight through.
 
-For a talk or results report, the user may want an independent review of the storyline (ask in step 2). If so, have another model review the storyboard against the sources and the audience through the `orchestrator` skill, as a read-only delegate with the model and effort the user names. A read-only delegate usually has no network or ssh, so first copy the sources it needs into the deck's `build/` (for example `build/review/sources/`) and point it there. Revise, and keep the review files with the storyboard. Do this before presenting the storyboard, so the user sees the reviewed version.
+For a talk or results report, the user may want an independent review of the storyline (ask in step 2). If so, have a reviewer in a fresh context check the storyboard against the sources and the audience, read-only: a subagent with the model the user names, or another provider's model through the `orchestrator` skill. An orchestrator delegate usually has no network or ssh, so for one, first copy the sources it needs into the deck's `build/` (for example `build/review/sources/`) and point it there. Revise, and keep the review files with the storyboard. Do this before presenting the storyboard, so the user sees the reviewed version.
 
 ### 4. Build
 

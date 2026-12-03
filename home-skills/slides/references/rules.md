@@ -56,7 +56,7 @@ Propose these in step 2 with the recipe's default (talk / report / briefing). Sk
 | Audience interaction | Yes: ask the room, or guess before the reveal | No | No | Mark each one in the running sheet. |
 | Tone | Engaging and concrete | Measured and precise | Direct | Ask if the occasion is unclear (a keynote or a committee). |
 | Style | `indigo` | `indigo` | `indigo` | Or any style in `styles/`. |
-| Independent storyline review | Ask (which model and effort) | Ask | No | Through the `orchestrator` skill, read-only, before the storyboard goes to the user. |
+| Independent storyline review | Ask (which model and effort) | Ask | No | A fresh-context reviewer, read-only, before the storyboard goes to the user. |
 | Independent numbers check | Yes | Yes | Yes (a light one) | Never skipped when a deck shows numbers. |
 | Outputs | HTML and running sheet; PDF backup at the end | HTML; PDF | HTML | Ask about a public web copy, a private claude.ai link, or a zip bundle. |
 | Title slide | Event eyebrow, title, tagline, format chips, speaker block | Title, scope line, date | Title, date, one-line status | |

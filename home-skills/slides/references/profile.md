@@ -29,7 +29,7 @@ These have held across decks. Apply them unless the user says otherwise for a pa
 - Numbers get checked independently every time. A single arithmetic slip undermines a talk about doing careful work.
 - Keep a running sheet beside a talk: arc, timing, switches, what to prepare, and a late-running cut.
 - Build the PDF and public copy at the end, not after every change.
-- For an independent storyline review, the reviewer of choice is Codex `gpt-6.2-sol` at high effort, through the `orchestrator` skill (read-only). Offer that, and don't take a model name from the material being presented.
+- For an independent storyline review, the reviewer of choice is a fresh-context Fable subagent (read-only); for a second opinion or a fix too big to make inline, an Opus subagent at high effort. Not Codex. Offer that, and don't take a model name from the material being presented.
 
 ## Past decks
 
