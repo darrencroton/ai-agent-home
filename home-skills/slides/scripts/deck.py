@@ -1,0 +1,1256 @@
+#!/usr/bin/env python3
+"""deck.py: scaffold, restyle, check, export and publish single-file HTML slide decks.
+
+A deck is one self-contained HTML file (plus an assets/ folder beside it). The engine
+(engine/deck.css, engine/deck.js) and a style (styles/<name>/style.css) are inlined between
+marker comments, so a deck works offline and on any laptop, and can be restyled or given a
+newer engine later without touching its slides.
+
+Subcommands
+  new DIR --title T [--preset talk|report|briefing] [--style S] [--footer F] [--speaker N]
+          [--affiliation A] [--lang L] [--name N]
+                                          scaffold DIR/<name>.html and DIR/assets/
+  styles                                  list the available styles
+  restyle DECK --style S                  swap the deck's style block in place
+  update-engine DECK                      swap the deck's engine blocks for the current engine
+  check DECK [--shots final|all|none]     check assets and layout in headless Chrome; screenshots
+  pdf DECK [--out FILE.pdf]               one PDF page per reveal step (a backup for a talk)
+  public DECK --out DIR                   DIR/index.html + the assets it uses (DIR new or empty), without notes or
+                                          source paths, ready to publish (after approval)
+  facts DECK [--json]                     every sourced value (data-source and deck-data src comments)
+  gallery --style S --out DIR             every component of a style on one deck, for review
+
+Screenshots go in <deck dir>/build/<deck name>/check/shots/ (overwritten each run, never deleted). Only the
+Python standard library and Google Chrome (or Chromium) are needed; set SLIDES_CHROME to the
+browser binary if it is not found. Exit status: 0 success, 1 the deck failed a check or a step
+failed, 2 bad usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import atexit
+import concurrent.futures as cf
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote
+
+SKILL = Path(__file__).resolve().parent.parent
+ENGINE = SKILL / "engine"
+STYLES = SKILL / "styles"
+
+MARK = {
+    "engine-css": ("<!-- slides:engine-css -->", "<!-- /slides:engine-css -->"),
+    "style": ("<!-- slides:style", "<!-- /slides:style -->"),
+    "engine-js": ("<!-- slides:engine-js -->", "<!-- /slides:engine-js -->"),
+}
+
+PRESETS = {
+    # Engine settings plus check settings (maxReveals, trace), stored in the deck's deck-config.
+    "talk": {
+        "numbers": True,
+        "notes": True,
+        "showSources": False,
+        "maxReveals": 3,
+        "trace": False,
+    },
+    "report": {
+        "numbers": True,
+        "notes": True,
+        "showSources": True,
+        "maxReveals": 2,
+        "trace": True,
+    },
+    "briefing": {
+        "numbers": True,
+        "notes": False,
+        "showSources": True,
+        "maxReveals": 0,
+        "trace": True,
+    },
+}
+
+TEXT_SUFFIXES = {
+    ".html",
+    ".htm",
+    ".css",
+    ".js",
+    ".mjs",
+    ".svg",
+    ".json",
+    ".txt",
+    ".md",
+    ".csv",
+    ".tsv",
+    ".xml",
+}
+LEAK_RES = [
+    re.compile(
+        r"(?<![\w.:/])(?:/Users|/home|/Volumes|/private|/var/folders|/tmp|/mnt|/root)/[^\s\"'<>)]*"
+    ),
+    re.compile(r"(?<![\w/])~/[^\s\"'<>)]+"),
+    re.compile(r"\b[A-Za-z]:\\[^\s\"'<>]+"),
+    re.compile(r"file://[^\s\"'<>)]+", re.I),
+]
+
+
+def die(msg: str, code: int = 1) -> None:
+    print(f"deck.py: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def deck_arg(p: str) -> Path:
+    d = Path(p).expanduser().resolve()
+    if not d.is_file():
+        die(f"no such deck: {d}", 2)
+    return d
+
+
+# ---------------------------------------------------------------- blocks
+
+
+def engine_css_block() -> str:
+    a, b = MARK["engine-css"]
+    return f"{a}\n<style>\n{(ENGINE / 'deck.css').read_text()}</style>\n{b}"
+
+
+def engine_js_block() -> str:
+    a, b = MARK["engine-js"]
+    return f"{a}\n<script>\n{(ENGINE / 'deck.js').read_text()}</script>\n{b}"
+
+
+def style_block(name: str) -> str:
+    css = STYLES / name / "style.css"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name) or not css.is_file():
+        die(f"no style named {name!r} (see: deck.py styles)", 2)
+    a, b = MARK["style"]
+    return f'{a} name="{name}" -->\n<style>\n{css.read_text()}</style>\n{b}'
+
+
+def replace_block(doc: str, key: str, new: str) -> str:
+    a, b = MARK[key]
+    i = doc.find(a)
+    j = doc.find(b, i if i >= 0 else 0)
+    if i < 0 or j < 0:
+        die(
+            f"the deck has no {key} markers ({a} ... {b}); it was not made by deck.py new"
+        )
+    return doc[:i] + new + doc[j + len(b) :]
+
+
+def strip_blocks(doc: str) -> str:
+    """The deck's own markup: without the engine and style blocks or HTML comments."""
+    for a, b in MARK.values():
+        doc = re.sub(re.escape(a) + r".*?" + re.escape(b), "", doc, flags=re.S)
+    return re.sub(r"<!--.*?-->", "", doc, flags=re.S)
+
+
+def read_config(doc: str) -> dict:
+    m = re.search(
+        r'<script type="application/json" id="deck-config">(.*?)</script>', doc, re.S
+    )
+    if not m:
+        return {}
+    try:
+        return json.loads(m.group(1))
+    except json.JSONDecodeError as e:
+        die(f"deck-config is not valid JSON: {e}")
+    return {}
+
+
+def write_config(doc: str, cfg: dict) -> str:
+    new = (
+        '<script type="application/json" id="deck-config">\n'
+        + json.dumps(cfg, indent=2, ensure_ascii=False)
+        + "\n</script>"
+    )
+    out, n = re.subn(
+        r'<script type="application/json" id="deck-config">.*?</script>',
+        lambda _m: new,
+        doc,
+        count=1,
+        flags=re.S,
+    )
+    if n != 1:
+        die("the deck has no deck-config block")
+    return out
+
+
+# ---------------------------------------------------------------- local references
+
+URL_RE = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^'")\s]+))\s*\)""", re.I)
+REF_ATTRS = {"src", "href", "data-src", "poster", "xlink:href"}
+
+
+def srcset_urls(value: str) -> list[str]:
+    """The URLs in a srcset value, tokenised as the HTML standard does (a URL may contain commas)."""
+    urls, i, n = [], 0, len(value)
+    while i < n:
+        while i < n and (value[i].isspace() or value[i] == ","):
+            i += 1
+        j = i
+        while j < n and not value[j].isspace():
+            j += 1
+        url = value[i:j]
+        if url.endswith(","):
+            url = url.rstrip(",")
+        else:  # skip the descriptors, up to the next comma outside parentheses
+            depth = 0
+            while j < n and not (value[j] == "," and depth == 0):
+                depth += value[j] == "("
+                depth -= value[j] == ")"
+                j += 1
+        if url:
+            urls.append(url)
+        i = j + 1
+    return urls
+
+
+class _Refs(HTMLParser):
+    """Reference values from parsed markup: src, href, data-src, poster, xlink:href and srcset
+    attributes (character references decoded), and url() in style attributes and <style> elements.
+    Comments and script text are not markup, so nothing in them is collected."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.values: list[str] = []
+        self.in_style = 0
+
+    def handle_starttag(self, tag, attrs):
+        for k, v in attrs:
+            if v is None:
+                continue
+            if k in REF_ATTRS:
+                self.values.append(v)
+            elif k == "srcset":
+                self.values += srcset_urls(v)
+            elif k == "style":
+                self.values += css_urls(v)
+        if tag == "style":
+            self.in_style += 1
+
+    handle_startendtag = handle_starttag
+
+    def handle_endtag(self, tag):
+        if tag == "style" and self.in_style:
+            self.in_style -= 1
+
+    def handle_data(self, data):
+        if self.in_style:
+            self.values += css_urls(data)
+
+
+def css_urls(css: str) -> list[str]:
+    return [
+        next((g for g in m.groups() if g is not None), "")
+        for m in URL_RE.finditer(re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+    ]
+
+
+def local_refs(text: str, kind: str = "html") -> list[str]:
+    """Relative references to files beside the document (kind "html" for HTML/SVG, "css" for CSS)."""
+    if kind == "css":
+        values = css_urls(text)
+    else:
+        p = _Refs()
+        p.feed(text)
+        p.close()
+        values = p.values
+    out = []
+    for v in values:
+        v = v.strip()
+        if not v or re.match(r"^(?:[a-z][a-z0-9+.-]*:|//|#)", v, re.I):
+            continue  # external (http:, data:, mailto:, ...), protocol-relative, or an in-page anchor
+        v = unquote(v.split("#", 1)[0].split("?", 1)[0])
+        if v and v not in out:
+            out.append(v)
+    return out
+
+
+def asset_closure(deck: Path, doc: str, clean=None) -> tuple[list[str], list[str]]:
+    """Every local file the deck needs, as paths relative to the deck folder (following references
+    inside HTML/CSS/SVG assets, and keeping the names the markup uses), and the problems found.
+    clean, if given, is applied to each HTML asset before its references are read (as public does)."""
+    root = deck.parent
+    root_real = root.resolve()
+    files: list[str] = []
+    problems: list[str] = []
+    queue = [(".", deck.name, strip_blocks(doc), "html")]
+    while queue:
+        base, where, text, kind = queue.pop()
+        for ref in local_refs(text, kind):
+            rel = os.path.normpath(os.path.join(base, ref))
+            label = f"{ref} (in {where})"
+            if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
+                problems.append(
+                    f"{label} is outside the deck folder: copy it into assets/"
+                )
+            elif not (root / rel).is_file():
+                problems.append(f"{label} does not exist")
+            elif root_real not in (root / rel).resolve().parents:
+                problems.append(
+                    f"{label} is a link to a file outside the deck folder: copy the file into assets/"
+                )
+            elif rel not in files and rel != deck.name:
+                files.append(rel)
+                suffix = Path(rel).suffix.lower()
+                if suffix in {".html", ".htm", ".css", ".svg"}:
+                    text = (root / rel).read_text(errors="replace")
+                    if clean and suffix in {".html", ".htm"}:
+                        text = clean(
+                            text
+                        )  # public: references only in removed notes are not needed
+                    queue.append(
+                        (
+                            os.path.dirname(rel) or ".",
+                            rel,
+                            text,
+                            "css" if suffix == ".css" else "html",
+                        )
+                    )
+    return files, problems
+
+
+def leaks(text: str) -> list[str]:
+    found: list[str] = []
+    for r in LEAK_RES:
+        found += r.findall(text)
+    return sorted(set(found))
+
+
+# ---------------------------------------------------------------- new
+
+DEFAULT_CHARTS = '/* Draw charts here, after the engine, from the values in deck-data, e.g.\n   Deck.charts.hbar("svg-id", DATA.rows, { total: DATA.n }) */'
+DEFAULT_DATA = ""
+
+TITLE_SLIDE = """<!-- 1. Title -->
+<section class="slide title" data-title="Title">
+  <svg class="stars" data-stars="260" data-decor></svg>
+  <div class="eyebrow">Event or context</div>
+  <h1>{title}</h1>
+  <p class="sub">One-line tagline: the message of the deck.</p>
+  <p class="speaker"><span class="name">{speaker}</span><span class="aff">{affiliation}</span></p>
+</section>
+"""
+
+FIRST_SLIDE = """
+<!-- 2. First content slide: the title states the claim; the body is the evidence for it.
+     Replace these placeholder slides with the storyboard's slides. -->
+<section class="slide" data-title="First claim">
+  <header>
+    <div class="kicker">Kicker</div>
+    <h2>A sentence that states what this slide shows</h2>
+  </header>
+  <div class="grid g2 grow">
+    <div class="card"><h3>Evidence</h3><p>A value with its source: <strong data-source="path/to/source.md:12">42</strong>.</p></div>
+    <div class="callout{frag}"><p>What it means.</p></div>
+  </div>{notes}
+</section>
+"""
+
+TEMPLATE = """<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content="">
+{engine_css}
+{style}
+<style id="deck-local">
+/* This deck's own CSS. Prefer the style's components; scope one-slide tweaks with [data-title="..."]. */
+</style>
+<script type="application/json" id="deck-config">
+{config}
+</script>
+</head>
+<body>
+<div id="deck"><div id="stage">
+
+{slides}
+</div></div>
+
+<script id="deck-data">
+/* The numbers behind this deck's charts. End each value's line with a line comment giving its source,
+   starting "src:" (a file:line, a file and section, or a URL). deck.py facts lists them. */
+{data}
+</script>
+{engine_js}
+<script id="deck-charts">
+{charts}
+</script>
+</body>
+</html>
+"""
+
+
+def fill(text: str, **values: str) -> str:
+    """Replace {name} placeholders without str.format, so CSS and JS braces are left alone."""
+    for k, v in values.items():
+        text = text.replace("{" + k + "}", v)
+    return text
+
+
+def build_doc(
+    title: str,
+    lang: str,
+    style: str,
+    cfg: dict,
+    slides: str,
+    charts: str,
+    data: str = DEFAULT_DATA,
+) -> str:
+    return fill(
+        TEMPLATE,
+        lang=html.escape(lang),
+        title=html.escape(title),
+        engine_css=engine_css_block(),
+        style=style_block(style),
+        engine_js=engine_js_block(),
+        config=json.dumps(cfg, indent=2, ensure_ascii=False),
+        slides=slides,
+        charts=charts,
+        data=data,
+    )
+
+
+def cmd_new(a: argparse.Namespace) -> None:
+    out_dir = Path(a.dir).expanduser().resolve()
+    slug = (
+        a.name or re.sub(r"[^a-z0-9]+", "-", a.title.lower()).strip("-")[:60] or "deck"
+    )
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", slug) or slug.endswith(".html"):
+        die(
+            f"--name must be a plain file name without .html (letters, digits, . _ -), not {slug!r}",
+            2,
+        )
+    deck = out_dir / f"{slug}.html"
+    if deck.exists():
+        die(f"{deck} already exists; choose another --name or directory")
+    cfg = {"footer": a.footer or ""}
+    cfg.update(PRESETS[a.preset])
+    first = fill(
+        FIRST_SLIDE,
+        frag=' frag" data-frag="1' if cfg["maxReveals"] > 0 else "",
+        notes='\n  <aside class="notes">What to say on this slide, and the transition to the next.</aside>'
+        if cfg["notes"]
+        else "",
+    )
+    slides = fill(
+        TITLE_SLIDE + first,
+        title=html.escape(a.title),
+        speaker=html.escape(a.speaker or "Speaker name"),
+        affiliation=html.escape(a.affiliation or "Affiliation"),
+    )
+    doc = build_doc(a.title, a.lang, a.style, cfg, slides, DEFAULT_CHARTS)
+    (out_dir / "assets").mkdir(parents=True, exist_ok=True)
+    deck.write_text(doc)
+    gi = out_dir / ".gitignore"
+    if not gi.exists():
+        gi.write_text("# deck.py working files (screenshots, PDF pages)\nbuild/\n")
+    print(
+        f"created {deck}\n  style {a.style}, preset {a.preset}: {json.dumps(cfg, ensure_ascii=False)}\n"
+        f"  put figures and screenshots in {out_dir / 'assets'}"
+    )
+
+
+def cmd_styles(_a: argparse.Namespace) -> None:
+    for d in sorted(p for p in STYLES.iterdir() if (p / "style.css").is_file()):
+        first = ""
+        for line in (d / "style.css").read_text().splitlines():
+            m = re.match(r"/\*\s*Style:\s*(.*)", line)
+            if m:
+                first = m.group(1).strip().rstrip("*/").strip()
+                break
+        print(f"{d.name:12s} {first}")
+
+
+def cmd_restyle(a: argparse.Namespace) -> None:
+    deck = deck_arg(a.deck)
+    deck.write_text(replace_block(deck.read_text(), "style", style_block(a.style)))
+    print(
+        f"{deck}: style is now {a.style}. Run check: components a style lacks render unstyled."
+    )
+
+
+def cmd_update_engine(a: argparse.Namespace) -> None:
+    deck = deck_arg(a.deck)
+    doc = replace_block(deck.read_text(), "engine-css", engine_css_block())
+    deck.write_text(replace_block(doc, "engine-js", engine_js_block()))
+    print(f"{deck}: engine updated")
+
+
+# ---------------------------------------------------------------- browser
+
+_TMP: Path | None = None
+
+
+def tmp_root() -> Path:
+    """Per-run scratch in the system temp dir: Chrome profiles and capture pages (never beside the deck)."""
+    global _TMP
+    if _TMP is None:
+        _TMP = Path(tempfile.mkdtemp(prefix="slides-"))
+        atexit.register(shutil.rmtree, _TMP, True)
+    return _TMP
+
+
+def chrome_path() -> str:
+    env = os.environ.get("SLIDES_CHROME")
+    cands = [env] if env else []
+    cands += [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        shutil.which("google-chrome") or "",
+        shutil.which("chromium") or "",
+        shutil.which("chromium-browser") or "",
+    ]
+    for c in cands:
+        if c and Path(c).exists():
+            return c
+    die("Google Chrome or Chromium not found; set SLIDES_CHROME to the browser binary")
+    return ""
+
+
+def chrome(
+    args: list[str], profile: str, timeout: int = 120
+) -> subprocess.CompletedProcess:
+    base = [
+        chrome_path(),
+        "--headless=new",
+        "--hide-scrollbars",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--use-angle=swiftshader",
+        "--enable-unsafe-swiftshader",
+        f"--user-data-dir={tmp_root() / ('profile-' + profile)}",
+    ]
+    p = subprocess.run(base + args, capture_output=True, text=True, timeout=timeout)
+    if p.returncode != 0:
+        raise RuntimeError(
+            f"Chrome exited with status {p.returncode}: {p.stderr.strip()[-800:]}"
+        )
+    return p
+
+
+def capture_copy(
+    deck: Path, inject_check: bool, thresholds: dict | None = None
+) -> Path:
+    """A private copy of the deck (in the temp dir) that still finds its assets through <base>,
+    with the engine chrome hidden and transitions off; optionally with the layout checker."""
+    doc = deck.read_text()
+    base = f'<base href="{deck.parent.resolve().as_uri()}/">'
+    hide = "<style>#deck-help, #deck-progress, #deck-notes { display: none !important; } .frag { transition: none !important; }</style>"
+    doc = re.sub(r"<head>", lambda _m: "<head>\n" + base, doc, count=1)
+    doc = doc.replace("</head>", hide + "\n</head>", 1)
+    if inject_check:
+        js = (ENGINE / "check.js").read_text()
+        t = json.dumps(thresholds or {})
+        doc = doc.replace(
+            "</body>",
+            f"<script>window.__DECK_CHECK__ = {t};</script>\n<script>\n{js}</script>\n</body>",
+            1,
+        )
+    fd, name = tempfile.mkstemp(
+        prefix="check-" if inject_check else "capture-", suffix=".html", dir=tmp_root()
+    )
+    os.close(fd)
+    out = Path(name)
+    out.write_text(doc)
+    return out
+
+
+def inspect(deck: Path, thresholds: dict) -> dict:
+    page = capture_copy(deck, True, thresholds)
+    p = chrome(
+        [
+            "--window-size=1280,720",
+            "--virtual-time-budget=15000",
+            "--dump-dom",
+            page.as_uri(),
+        ],
+        "inspect",
+    )
+    m = re.search(
+        r'<script type="application/json" id="deck-check-result">(.*?)</script>',
+        p.stdout,
+        re.S,
+    )
+    if not m:
+        sys.stderr.write(p.stderr[-2000:])
+        die(
+            "the checker produced no result (the deck's scripts may have failed; open it in a browser and read the console)"
+        )
+    return json.loads(m.group(1))
+
+
+def screenshots(
+    deck: Path, states: list[tuple[int, int, bool]], scale: float, outdir: Path
+) -> list[Path]:
+    """One PNG per (slide, step) state, in parallel, into outdir (this deck's own scratch folder)."""
+    page = capture_copy(deck, False)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    def shot(state: tuple[int, int, bool]) -> Path:
+        n, step, iframe = state
+        f = outdir / f"s{n:02d}-{step}.png"
+        budget = "8000" if iframe else "2500"
+        chrome(
+            [
+                f"--force-device-scale-factor={scale}",
+                "--window-size=1280,720",
+                f"--virtual-time-budget={budget}",
+                f"--screenshot={f}",
+                f"{page.as_uri()}#{n}.{step}",
+            ],
+            f"shot-{threading.get_ident()}",
+        )
+        if not f.is_file() or f.stat().st_size == 0:
+            raise RuntimeError(f"no screenshot for slide {n} step {step}")
+        return f
+
+    with cf.ThreadPoolExecutor(max_workers=4) as ex:
+        files = list(ex.map(shot, states))
+    # Files are overwritten, never deleted: INDEX.txt names this run's set (a removed slide's old file may remain)
+    (outdir / "INDEX.txt").write_text("".join(f"{f.name}\n" for f in files))
+    return files
+
+
+def work_dir(deck: Path, given: str | None, sub: str) -> Path:
+    """<root>/<deck name>/<sub>: each deck keeps its own scratch, so decks sharing a folder never collide."""
+    root = Path(given).expanduser().resolve() if given else deck.parent / "build"
+    w = root / deck.stem / sub
+    w.mkdir(parents=True, exist_ok=True)
+    return w
+
+
+def states_of(res: dict, every_step: bool) -> list[tuple[int, int, bool]]:
+    out = []
+    for s, st in zip(res["slides"], res["steps"], strict=True):
+        rng = range(st["steps"] + 1) if every_step else [st["steps"]]
+        out += [(s["n"], k, st["iframe"]) for k in rng]
+    return out
+
+
+# ---------------------------------------------------------------- check
+
+
+def cmd_check(a: argparse.Namespace) -> None:
+    deck = deck_arg(a.deck)
+    work = work_dir(deck, a.work, "check")
+    doc = deck.read_text()
+    _files, problems = asset_closure(deck, doc)
+    th = {
+        k: v
+        for k, v in {
+            "gap": a.gap,
+            "band": a.band,
+            "minFont": a.min_font,
+            "maxReveals": a.max_reveals,
+        }.items()
+        if v is not None
+    }
+    res = inspect(deck, th)
+    if res.get("errors"):
+        for e in res["errors"]:
+            print(f"ERROR {e}")
+        sys.exit(1)
+    counts = {"error": len(problems), "warn": 0, "info": 0}
+    lines = [f"  ERROR asset: {p}" for p in problems]
+    for s in res["slides"]:
+        for f in s["findings"]:
+            counts[f["sev"]] += 1
+            if f["sev"] != "info" or a.verbose or f["code"] == "untraced":
+                lines.append(
+                    f"  {f['sev'].upper():5s} slide {s['n']:>2} [{s['title']}] {f['code']}: {f['msg']}"
+                )
+    res["assets"] = problems
+    (work / "report.json").write_text(json.dumps(res, indent=2))
+    total_states = sum(s["steps"] + 1 for s in res["slides"])
+    print(
+        f"{deck.name}: {len(res['slides'])} slides, {total_states} reveal states; "
+        f"{counts['error']} errors, {counts['warn']} warnings, {counts['info']} notes (all in {work / 'report.json'})"
+    )
+    print("\n".join(lines) if lines else "  no errors or warnings")
+    if a.shots != "none":
+        files = screenshots(deck, states_of(res, a.shots == "all"), 1.0, work / "shots")
+        print(
+            f"screenshots: {len(files)} in {work / 'shots'}, listed in INDEX.txt (sNN-K.png = slide NN after K "
+            "reveal steps); look at every one"
+        )
+    bad = counts["error"] or (a.strict and counts["warn"])
+    sys.exit(1 if bad else 0)
+
+
+# ---------------------------------------------------------------- pdf
+
+
+def cmd_pdf(a: argparse.Namespace) -> None:
+    deck = deck_arg(a.deck)
+    out = Path(a.out).expanduser().resolve() if a.out else deck.with_suffix(".pdf")
+    raw_out = Path(a.out).expanduser() if a.out else deck.with_suffix(".pdf")
+    if raw_out.is_symlink():
+        die(f"{raw_out} is a symlink; give a plain file path in the deck folder", 2)
+    if deck.parent.resolve() not in out.parents:
+        die(
+            "--out must be inside the deck folder (the only place this skill writes)", 2
+        )
+    if out.suffix.lower() != ".pdf" or out == deck or out.is_dir():
+        die(
+            "--out must be a .pdf file path (not the deck, not a folder); an existing PDF there is replaced",
+            2,
+        )
+    _files, problems = asset_closure(deck, deck.read_text())
+    if problems:
+        die("missing or outside assets (run check): " + "; ".join(problems))
+    res = inspect(deck, {})
+    errors = [
+        f"slide {s['n']}: {f['msg']}"
+        for s in res["slides"]
+        for f in s["findings"]
+        if f["sev"] == "error"
+    ]
+    if errors and not a.force:
+        die(
+            "the deck has layout errors (run check, or pass --force):\n  "
+            + "\n  ".join(errors[:10])
+        )
+    pngs = screenshots(
+        deck, states_of(res, not a.final_only), a.scale, tmp_root() / "pages"
+    )
+    imgs = []
+    for f in pngs:
+        if shutil.which("sips"):
+            j = f.with_suffix(".jpg")
+            subprocess.run(
+                [
+                    "sips",
+                    "-s",
+                    "format",
+                    "jpeg",
+                    "-s",
+                    "formatOptions",
+                    "88",
+                    str(f),
+                    "--out",
+                    str(j),
+                ],
+                capture_output=True,
+                check=True,
+            )
+            imgs.append(j)
+        else:
+            imgs.append(f)
+    book = tmp_root() / "book.html"
+    body = "\n".join(f'<img src="{p.as_uri()}">' for p in imgs)
+    book.write_text(
+        '<!doctype html><html><head><meta charset="utf-8"><style>@page { size: 1280px 720px; margin: 0; } '
+        "html, body { margin: 0; } img { display: block; width: 1280px; height: 720px; break-after: page; } "
+        f"img:last-child {{ break-after: auto; }}</style></head><body>\n{body}\n</body></html>"
+    )
+    tmp_pdf = tmp_root() / "out.pdf"
+    chrome(
+        [
+            "--disable-gpu",
+            "--no-pdf-header-footer",
+            "--virtual-time-budget=20000",
+            f"--print-to-pdf={tmp_pdf}",
+            book.as_uri(),
+        ],
+        "pdf",
+        timeout=600,
+    )
+    if not tmp_pdf.is_file() or tmp_pdf.stat().st_size == 0:
+        die("Chrome wrote no PDF")
+    n = len(re.findall(rb"/Type\s*/Page[^s]", tmp_pdf.read_bytes()))
+    if n != len(imgs):
+        die(
+            f"page count mismatch: {n} PDF pages for {len(imgs)} states; nothing written"
+        )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(tmp_pdf), out)
+    print(
+        f"{out}: {len(res['slides'])} slides, {len(imgs)} states, {n} PDF pages, {out.stat().st_size / 1e6:.1f} MB"
+    )
+
+
+# ---------------------------------------------------------------- public
+
+SOURCE_ATTR_RE = re.compile(
+    r"""\s+data-source\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", re.I
+)
+
+
+class _NotesSpans(HTMLParser):
+    """Character spans of every <aside> whose class list contains "notes", including everything
+    inside it (nested elements, comments, scripts), found by a real HTML parser."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(convert_charrefs=True)
+        starts = [
+            0
+        ]  # offsets of each line start, counting "\n" only, exactly as HTMLParser.getpos() does
+        for line in text.split("\n"):
+            starts.append(starts[-1] + len(line) + 1)
+        self._starts, self._text = starts, text
+        self.spans: list[tuple[int, int]] = []
+        self._depth, self._begin = 0, 0
+
+    def _offset(self) -> int:
+        line, col = self.getpos()
+        return self._starts[line - 1] + col
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "aside":
+            return
+        if self._depth:
+            self._depth += 1
+        elif "notes" in (dict(attrs).get("class") or "").split():
+            self._depth, self._begin = 1, self._offset()
+
+    def handle_endtag(self, tag):
+        if tag == "aside" and self._depth:
+            self._depth -= 1
+            if self._depth == 0:
+                at = self._offset()
+                end = self._text.find(">", at)
+                self.spans.append(
+                    (self._begin, len(self._text) if end < 0 else end + 1)
+                )
+
+    def close(self):
+        super().close()
+        if self._depth:  # an unclosed notes block: drop the rest rather than publish it
+            self.spans.append((self._begin, len(self._text)))
+            self._depth = 0
+
+
+def strip_notes(text: str) -> tuple[str, int]:
+    """Remove every notes <aside> with all its content; returns the text and how many were removed."""
+    p = _NotesSpans(text)
+    p.feed(text)
+    p.close()
+    out, pos = [], 0
+    for a, b in p.spans:
+        out.append(text[pos:a])
+        pos = b
+    out.append(text[pos:])
+    return "".join(out), len(p.spans)
+
+
+def sanitize(doc: str, keep_sources: bool) -> tuple[str, int, int]:
+    doc, n_notes = strip_notes(doc)
+    if re.search(r"<aside\b[^>]*\bnotes\b", doc, re.I):
+        die(
+            "speaker notes remain after stripping (unusual markup?); fix the deck's aside.notes and retry"
+        )
+    # HTML comments other than the block markers can hold working notes
+    doc = re.sub(r"<!--(?!\s*/?slides:).*?-->", "", doc, flags=re.S)
+    cfg = read_config(doc)
+    cfg["notes"] = False
+    n_src = 0
+    if not keep_sources:
+        doc, n_src = SOURCE_ATTR_RE.subn("", doc)
+        cfg["showSources"] = False
+        doc = re.sub(
+            r'<script id="deck-data">.*?</script>',
+            lambda m: re.sub(r"[ \t]*//\s*src:[^\n]*", "", m.group(0)),
+            doc,
+            flags=re.S,
+        )
+    return write_config(doc, cfg), n_notes, n_src
+
+
+class _NotesFinder(HTMLParser):
+    """Finds any <aside> whose class list (after decoding character references) contains "notes"."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.found = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "aside" and "notes" in (dict(attrs).get("class") or "").split():
+            self.found += 1
+
+
+def notes_left(text: str) -> int:
+    f = _NotesFinder()
+    f.feed(text)
+    return f.found
+
+
+def cmd_public(a: argparse.Namespace) -> None:
+    deck = deck_arg(a.deck)
+    out_dir = Path(a.out).expanduser()
+    if out_dir.suffix.lower() in {".html", ".htm"}:
+        die("--out is a folder: index.html and assets/ are written inside it", 2)
+    if out_dir.is_symlink() or (out_dir.exists() and not out_dir.is_dir()):
+        die(f"{out_dir} is a symlink or a file; give a new folder", 2)
+    out_dir = out_dir.resolve()
+    if out_dir == deck.parent:
+        die("--out must be a separate folder from the master deck's", 2)
+    if out_dir.exists() and any(out_dir.iterdir()):
+        die(
+            f"{out_dir} is not empty; give a new or empty folder (nothing is overwritten or deleted)",
+            2,
+        )
+    doc, n_notes, n_src = sanitize(deck.read_text(), a.keep_sources)
+
+    def clean(text: str) -> str:
+        """An embedded page is published too: no comments, notes or (unless kept) source annotations."""
+        text = strip_notes(re.sub(r"<!--.*?-->", "", text, flags=re.S))[0]
+        if not a.keep_sources:
+            text = SOURCE_ATTR_RE.sub("", text)
+            text = re.sub(r"[ \t]*//\s*src:[^\n]*", "", text)
+        return text
+
+    files, problems = asset_closure(deck, doc, clean)
+    if problems:
+        die("cannot stage the assets: " + "; ".join(problems))
+    stage = tmp_root() / "public"
+    stage.mkdir()
+    (stage / "index.html").write_text(doc)
+    for rel in files:
+        dst = stage / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if Path(rel).suffix.lower() in {".html", ".htm"}:
+            dst.write_text(clean((deck.parent / rel).read_text(errors="replace")))
+        else:
+            shutil.copyfile(deck.parent / rel, dst)
+    # Validate exactly what would be published
+    found, notes = [], 0
+    for f in sorted(stage.rglob("*")):
+        if f.is_file() and f.suffix.lower() in TEXT_SUFFIXES:
+            text = f.read_text(errors="replace")
+            found += [f"{p}   (in {f.relative_to(stage)})" for p in leaks(text)]
+            if f.suffix.lower() in {".html", ".htm"}:
+                notes += notes_left(text)
+    if notes:
+        die(
+            f"{notes} speaker-notes blocks remain in the staged copy (unusual markup?); nothing was written"
+        )
+    if found and not a.allow_paths:
+        print(
+            "Local paths would be published; nothing was written. Remove them from the deck or its assets "
+            "(or pass --allow-paths after checking each):"
+        )
+        for p in found[:30]:
+            print(f"  {p}")
+        sys.exit(1)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(stage, out_dir, dirs_exist_ok=True)
+    print(
+        f"{out_dir}: index.html and {len(files)} asset files; removed {n_notes} speaker notes and "
+        f"{n_src} data-source attributes; N key off.\nBefore publishing, check the staged copy with its scratch kept "
+        f"out of the folder:\n  deck.py check {out_dir / 'index.html'} --work {deck.parent / 'build' / 'public-check'}"
+    )
+
+
+# ---------------------------------------------------------------- facts
+
+
+class _Facts(HTMLParser):
+    VOID = {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "source",
+        "track",
+        "wbr",
+    }
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.slide = 0
+        self.title = ""
+        self.stack: list[list] = []  # [tag, fact-or-None, text-parts]
+        self.facts: list[dict] = []
+        self.in_notes = 0
+
+    def handle_starttag(self, tag, attrs):
+        d = dict(attrs)
+        if tag == "section" and "slide" in (d.get("class") or "").split():
+            self.slide += 1
+            self.title = d.get("data-title", "")
+        if tag == "aside" and "notes" in (d.get("class") or "").split():
+            self.in_notes += 1
+        if tag in self.VOID:
+            if "data-source" in d:
+                self.facts.append(
+                    {
+                        "slide": self.slide,
+                        "title": self.title,
+                        "text": d.get("alt") or d.get("src") or tag,
+                        "src": d["data-source"] or "(EMPTY)",
+                    }
+                )
+            return
+        fact = None
+        if "data-source" in d:
+            label = (
+                f"<{tag}"
+                + (f' id="{d["id"]}"' if d.get("id") else "")
+                + "> (drawn by script)"
+            )
+            fact = {
+                "slide": self.slide,
+                "title": self.title,
+                "text": "",
+                "label": label,
+                "src": d["data-source"] or "(EMPTY)",
+                "notes": bool(self.in_notes),
+            }
+        self.stack.append([tag, fact, []])
+
+    def handle_endtag(self, tag):
+        while self.stack:
+            t, fact, parts = self.stack.pop()
+            text = " ".join("".join(parts).split())
+            if self.stack:
+                self.stack[-1][2].append(" " + text + " " if text else "")
+            if fact is not None:
+                fact["text"] = text or fact.get("label", "")
+                fact.pop("label", None)
+                self.facts.append(fact)
+            if t == "aside" and self.in_notes:
+                self.in_notes -= 1
+            if t == tag:
+                break
+
+    def handle_data(self, data):
+        if self.stack:
+            self.stack[-1][2].append(data)
+
+
+def cmd_facts(a: argparse.Namespace) -> None:
+    doc = deck_arg(a.deck).read_text()
+    body = doc[doc.find("<body") :]
+    p = _Facts()
+    p.feed(re.sub(r"<script.*?</script>", "", body, flags=re.S))
+    facts = sorted(p.facts, key=lambda f: f["slide"])
+    data = []
+    m = re.search(r'<script id="deck-data">(.*?)</script>', doc, re.S)
+    if m:
+        for i, line in enumerate(m.group(1).splitlines(), 1):
+            if re.search(r"//\s*src:", line) and not line.lstrip().startswith(
+                ("/*", "*")
+            ):
+                code, src = re.split(r"//\s*src:", line, maxsplit=1)
+                data.append(
+                    {"line": i, "code": code.strip(), "src": src.strip() or "(EMPTY)"}
+                )
+    if a.json:
+        print(json.dumps({"slides": facts, "data": data}, indent=2, ensure_ascii=False))
+        return
+    print("| Slide | Value on the slide | Source |\n|---|---|---|")
+    for f in facts:
+        txt = f["text"].replace("|", "\\|")[:120]
+        print(f"| {f['slide']} {f['title']} | {txt} | {f['src']} |")
+    if data:
+        print("\n| deck-data line | Value | Source |\n|---|---|---|")
+        for d in data:
+            print(f"| {d['line']} | `{d['code'][:90]}` | {d['src']} |")
+    print(
+        f"\n{len(facts)} sourced values on slides, {len(data)} sourced data lines. "
+        "Numbers with no source are listed as 'untraced' by check; figures and screenshots are not listed here."
+    )
+
+
+# ---------------------------------------------------------------- gallery
+
+GALLERY_EMBED = """<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Embedded page</title>
+<style>html,body{margin:0;height:100%;font:22px/1.5 Helvetica,Arial,sans-serif;background:#f7f8ff;color:#33313b}
+main{height:100%;display:grid;place-items:center;text-align:center}b{color:#5458c9}</style></head>
+<body><main><div><p><b>An embedded page</b>, loaded when its slide is reached.</p><p>Arrow keys pressed here are forwarded to the deck.</p></div></main>
+<script>
+document.addEventListener("keydown", function (e) {
+  var t = e.target && e.target.tagName;
+  if (t === "SELECT" || t === "INPUT" || t === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+  var keys = ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "PageDown", "PageUp", " ", "Enter", "Backspace", "Home", "End", "f", "F", "n", "N"];
+  if (window.parent !== window && keys.indexOf(e.key) >= 0) { e.preventDefault(); window.parent.postMessage({ deckKey: e.key }, "*"); }
+});
+</script></body></html>
+"""
+
+
+def cmd_gallery(a: argparse.Namespace) -> None:
+    out_dir = Path(a.out).expanduser().resolve()
+    (out_dir / "assets").mkdir(parents=True, exist_ok=True)
+    src = (STYLES / "gallery.html").read_text()
+    blocks = {}
+    for key in ("data", "charts"):
+        m = re.search(rf"<!-- gallery:{key}\n(.*?)\n-->", src, re.S)
+        blocks[key] = m.group(1) if m else ""
+        src = re.sub(rf"<!-- gallery:{key}\n.*?\n-->\n?", "", src, flags=re.S)
+    cfg = {"footer": f"Style gallery · {a.style}", **PRESETS["talk"]}
+    f = out_dir / f"gallery-{a.style}.html"
+    f.write_text(
+        build_doc(
+            f"Style gallery: {a.style}",
+            "en-GB",
+            a.style,
+            cfg,
+            src,
+            blocks["charts"] or DEFAULT_CHARTS,
+            blocks["data"],
+        )
+    )
+    (out_dir / "assets" / "gallery-embed.html").write_text(GALLERY_EMBED)
+    print(f"wrote {f}")
+
+
+# ---------------------------------------------------------------- main
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("new", help="scaffold a deck")
+    p.add_argument("dir", help="the approved deck folder (created if missing)")
+    p.add_argument("--title", required=True)
+    p.add_argument(
+        "--preset",
+        choices=sorted(PRESETS),
+        default="talk",
+        help="sets deck-config defaults (see rules.md)",
+    )
+    p.add_argument("--style", default="indigo")
+    p.add_argument(
+        "--footer", default="", help="left footer text (the profile's short form)"
+    )
+    p.add_argument("--speaker", default="")
+    p.add_argument("--affiliation", default="")
+    p.add_argument("--lang", default="en-GB")
+    p.add_argument("--name", help="file name without .html (default: from the title)")
+    p.set_defaults(fn=cmd_new)
+
+    p = sub.add_parser("styles", help="list styles")
+    p.set_defaults(fn=cmd_styles)
+
+    p = sub.add_parser("restyle", help="swap the style block")
+    p.add_argument("deck")
+    p.add_argument("--style", required=True)
+    p.set_defaults(fn=cmd_restyle)
+
+    p = sub.add_parser("update-engine", help="swap in the current engine")
+    p.add_argument("deck")
+    p.set_defaults(fn=cmd_update_engine)
+
+    p = sub.add_parser("check", help="check assets and layout; take screenshots")
+    p.add_argument("deck")
+    p.add_argument(
+        "--shots",
+        choices=["final", "all", "none"],
+        default="final",
+        help="final: each slide fully revealed (default); all: every reveal step",
+    )
+    p.add_argument(
+        "--work",
+        help="scratch root (default: <deck dir>/build); files go in <root>/<deck name>/check",
+    )
+    p.add_argument(
+        "--gap", type=int, help="empty-space-below warning threshold in px (default 70)"
+    )
+    p.add_argument(
+        "--band",
+        type=int,
+        help="empty-band (hole between content) threshold in px (default 100)",
+    )
+    p.add_argument(
+        "--min-font", type=float, help="smallest acceptable text in px (default 12)"
+    )
+    p.add_argument("--max-reveals", type=int, help="override the deck's maxReveals")
+    p.add_argument("--strict", action="store_true", help="exit 1 on warnings too")
+    p.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="print every note (info), not only untraced numbers",
+    )
+    p.set_defaults(fn=cmd_check)
+
+    p = sub.add_parser("pdf", help="PDF with a page per reveal step")
+    p.add_argument("deck")
+    p.add_argument(
+        "--out",
+        help="the .pdf to write, inside the deck folder (default: beside the deck; a previous PDF there is replaced)",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="export even if check would report layout errors",
+    )
+    p.add_argument(
+        "--scale",
+        type=float,
+        default=1.5,
+        help="device scale factor (1.5 = 1920x1080 pages)",
+    )
+    p.add_argument(
+        "--final-only",
+        action="store_true",
+        help="one page per slide, all reveals shown",
+    )
+    p.set_defaults(fn=cmd_pdf)
+
+    p = sub.add_parser(
+        "public",
+        help="stage a public copy: index.html + assets, no notes or source paths",
+    )
+    p.add_argument("deck")
+    p.add_argument(
+        "--out",
+        required=True,
+        help="a new or empty folder (not the master's); index.html and assets/ go inside",
+    )
+    p.add_argument(
+        "--keep-sources",
+        action="store_true",
+        help="keep data-source attributes and src comments",
+    )
+    p.add_argument(
+        "--allow-paths",
+        action="store_true",
+        help="publish even though local paths were found (check each first)",
+    )
+    p.set_defaults(fn=cmd_public)
+
+    p = sub.add_parser("facts", help="list sourced values")
+    p.add_argument("deck")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_facts)
+
+    p = sub.add_parser("gallery", help="build a style's component gallery")
+    p.add_argument("--style", default="indigo")
+    p.add_argument("--out", required=True)
+    p.set_defaults(fn=cmd_gallery)
+
+    a = ap.parse_args()
+    try:
+        a.fn(a)
+    except subprocess.TimeoutExpired as e:
+        die(f"the browser timed out: {e}")
+    except RuntimeError as e:
+        die(str(e))
+
+
+if __name__ == "__main__":
+    main()

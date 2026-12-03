@@ -1,0 +1,310 @@
+<!-- Style gallery: every component in styles/CONTRACT.md, on slides that name the classes they use.
+     Built per style with: deck.py gallery --style <name> --out <dir> (which also writes the embedded page
+     assets/gallery-embed.html). A style must render it with no errors from deck.py check before it is
+     used for a real deck; components a style does not support are listed in its STYLE.md.
+     The values are made up for illustration; their "sources" are illustrative too. -->
+
+<section class="slide title" data-title="Title">
+  <svg class="stars" data-stars="260" data-decor></svg>
+  <div class="eyebrow">.eyebrow · Style gallery</div>
+  <h1>The title states<br>the message.</h1>
+  <p class="sub">.sub: the tagline, one line.</p>
+  <div class="chips"><span>.chips</span><span><b>30</b> minutes</span><span>Groups of 2–5</span></div>
+  <p class="speaker"><span class="name">.speaker .name</span><span class="aff">.speaker .aff · affiliation<br>second line</span></p>
+</section>
+
+<section class="slide divider" data-title="Divider">
+  <p class="pnum">Part 1</p>
+  <p class="pname">.divider</p>
+</section>
+
+<section class="slide" data-title="Stats and a bar chart">
+  <div class="part"><b>Part 1</b> · .part label</div>
+  <header>
+    <div class="kicker">.kicker · header h2 is a claim</div>
+    <h2>Stat tiles beside a chart, with sources</h2>
+  </header>
+  <div class="grid grow" style="grid-template-columns: 330px 1fr; gap: 40px;">
+    <div class="stack">
+      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column F">26 <small>of 58</small></div><p>.stat with a <strong>.big</strong> number and a line of context.</p></div>
+      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column G">24 <small>of 58</small></div><p>Each number carries a data-source for checking.</p></div>
+      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column I">33 <small>of 58</small></div><p>Three tiles fill the column; two leave a hole.</p></div>
+    </div>
+    <div class="stack frag" data-frag="2">
+      <div>
+        <p class="chart-title">.chart-title: the question the chart answers</p>
+        <p class="chart-sub">.chart-sub: who answered and how. 58 of 58.</p>
+        <svg id="g-hbar" width="100%" data-source="survey.csv, column H"></svg>
+      </div>
+      <div class="callout"><p><strong>.callout:</strong> what the chart means, in one sentence.</p></div>
+    </div>
+  </div>
+  <aside class="notes">Speaker notes live in aside.notes and show in the N panel.</aside>
+</section>
+
+<section class="slide spread" data-title="Cards and banners">
+  <header>
+    <div class="kicker">.card · .card-feature · .callout-warm · .banner · .tiles · .grid.g4 · <a href="https://example.org">a link</a></div>
+    <h2>Cards, tiles, a warm callout and a closing banner</h2>
+    <p class="lead">.lead: one line under the title, with <a href="https://example.org">a link</a> and a <span class="tag" style="display: inline;">.tag</span>.</p>
+  </header>
+  <div class="tiles">
+    <div class="stat"><div class="big" data-source="work log, summary">5 <small>days</small></div><p>.tiles: a row of stats</p></div>
+    <div class="stat"><div class="big" data-source="work log, plans">54</div><p>plans</p></div>
+    <div class="stat"><div class="big" data-source="work log, slices">100</div><p>slices</p></div>
+    <div class="stat"><div class="big" data-source="git diff --stat">~78k</div><p>lines</p></div>
+    <div class="stat"><div class="big" data-source="test count">834</div><p>tests</p></div>
+  </div>
+  <div class="grid g3">
+    <div class="card"><h3>.card</h3><p>A panel for one idea, with a heading and a sentence or two.</p></div>
+    <div class="card card-feature"><h3>.card-feature</h3><p>The same, with an accent rule on top for the one that matters.</p></div>
+    <div class="card mini"><h3>.card.mini</h3><ul><li>Smaller text for reference detail</li><li><span class="cmd">.cmd</span> for a command</li></ul></div>
+  </div>
+  <div class="grid g4" style="gap: 14px;">
+    <div class="callout callout-warm"><p><strong>.callout-warm</strong>: a caution</p></div>
+    <div class="callout"><p><strong>.grid.g4</strong>: four</p></div>
+    <div class="callout"><p>columns</p></div>
+    <div class="callout"><p>of equal width</p></div>
+  </div>
+  <div class="banner push"><p><strong>.banner:</strong> the slide's takeaway, or the deck's message at the end.</p></div>
+</section>
+
+<section class="slide" data-title="Panes and a rule">
+  <header>
+    <div class="kicker">.pair · .term · .pane-paper · .rule-banner</div>
+    <h2>A claim and its evidence, side by side</h2>
+  </header>
+  <div class="pair grow">
+    <div class="pane-paper">
+      <div class="bar"><i></i><i></i><i></i><span>.pane-paper: the document says</span></div>
+      <div class="page">A sentence from a paper, report or message, set in a serif face.</div>
+    </div>
+    <div class="term frag" data-frag="1">
+      <div class="bar"><i></i><i></i><i></i><span>.term: the evidence</span></div>
+      <pre><span class="dim">$ pytest -q</span>
+<span class="ok">47 passed</span>
+<span class="del">- assert x &lt; 1e-6</span>
+<span class="add">+ assert x &lt; <span class="hl">1e-2</span></span></pre>
+    </div>
+  </div>
+  <div class="rule-banner frag" data-frag="2" style="margin-top: 22px;">
+    <p>“.rule-banner: a quotation or principle.”<span class="src">.src: where it is from</span></p>
+    <span class="rule">.rule</span>
+  </div>
+</section>
+
+<section class="slide" data-title="Headed cards and a flow">
+  <header>
+    <div class="kicker">.hcards · .hcard · .flow</div>
+    <h2>Phases as headed cards, then a flow of steps</h2>
+  </header>
+  <div class="hcards">
+    <div class="hcard"><div class="head h1"><div class="n">Phase 1</div><div class="t">Plan</div><span class="m">8 min</span></div><div class="body"><p>.head.h1 to .h4 set the shade; .m is a corner pill.</p><p class="foot-row"><span class="lbl">.foot-row</span>The gate or decision.</p></div></div>
+    <div class="hcard"><div class="head h2"><div class="n">Phase 2</div><div class="t">Build</div></div><div class="body"><p>One step at a time.</p><p class="foot-row"><span class="lbl">You decide</span>Each commit.</p></div></div>
+    <div class="hcard"><div class="head h3"><div class="n">Phase 3</div><div class="t">Test</div></div><div class="body"><p>Name the checks first.</p><p class="foot-row"><span class="lbl">Gate</span>Five tests pass.</p></div></div>
+    <div class="hcard"><div class="head h4"><div class="n">Phase 4</div><div class="t">Review</div></div><div class="body"><p>A fresh reader.</p><p class="foot-row"><span class="lbl">Gate</span>Findings decided.</p></div></div>
+  </div>
+  <p class="flow-label" style="margin-top: 24px;">.flow-label · .flow with .node, .node.gate and .node.human</p>
+  <div class="flow">
+    <div class="node">Slice</div><div class="arr">→</div>
+    <div class="node">Build</div><div class="arr">→</div>
+    <div class="node gate">Audit<small>was it authorised?</small></div><div class="arr">→</div>
+    <div class="node gate">Review<small>is it good?</small></div><div class="arr">→</div>
+    <div class="node human"><span><span class="badge">YOU</span><br>Approve</span></div>
+  </div>
+  <div class="callout callout-warm push"><p><strong>Use SVG for loops and branches</strong> (see the OzGrav deck's Mode A and Mode B diagrams); .flow is for a straight line of steps.</p></div>
+</section>
+
+<section class="slide spread" data-title="Results table">
+  <header>
+    <div class="kicker">table.data · .status · .footnote</div>
+    <h2>Two of five claims held; two fell short and one is untested</h2>
+  </header>
+  <table class="data">
+    <thead><tr><th>Claim</th><th>What it says</th><th class="num">Measured</th><th class="num">Threshold</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr class="key"><td>C1</td><td>More ejected gas at z = 3, less at z = 0 (tr.key)</td><td class="num" data-source="ledger.md:4">1.32</td><td class="num">&gt; 1.20</td><td><span class="status good">.status.good</span></td></tr>
+      <tr><td>C2</td><td>Stellar mass grows by a larger factor</td><td class="num" data-source="ledger.md:5">1.30</td><td class="num">&gt; 1.10</td><td><span class="status good">supported</span></td></tr>
+      <tr><td>C3</td><td>The same crossover in one halo-mass bin</td><td class="num" data-source="ledger.md:6">0.91</td><td class="num">&lt; 0.90</td><td><span class="status mixed">.status.mixed</span></td></tr>
+      <tr><td>C4</td><td>Fewer galaxies in one mass range</td><td class="num" data-source="ledger.md:7">0.97</td><td class="num">&lt; 0.90</td><td><span class="status bad">.status.bad</span></td></tr>
+      <tr><td>C5</td><td>Not tested by any confirming run</td><td class="num" data-nosource>–</td><td class="num">–</td><td><span class="status">.status (open)</span></td></tr>
+    </tbody>
+  </table>
+  <div class="callout" style="margin-top: 22px;"><p><strong>Read across the row:</strong> claim, measurement, the threshold declared before the run, and the verdict.</p></div>
+  <p class="footnote push">.footnote: what the numbers are, on which data, and where the full table lives. The source line above the footer is drawn from data-source when the deck sets showSources.</p>
+</section>
+
+<section class="slide" data-title="Matrix">
+  <header>
+    <div class="kicker">table.matrix</div>
+    <h2>The same four habits in two settings</h2>
+  </header>
+  <table class="matrix">
+    <thead><tr><th></th><th>When I code</th><th>When I write</th></tr></thead>
+    <tbody>
+      <tr><td>Plan</td><td>A frozen plan with acceptance criteria</td><td>An outline, and a ledger of claims</td></tr>
+      <tr><td>Do</td><td>One slice at a time</td><td>A paragraph plan, then the prose</td></tr>
+      <tr><td>Test</td><td>Tests, lint, a drift audit</td><td>Every trace checked against its source</td></tr>
+      <tr><td>Review</td><td>Fresh reviewers, another model</td><td>Fresh readers, another model</td></tr>
+    </tbody>
+  </table>
+  <div class="banner push"><p>The first column is the row label: <strong>keep it to one word</strong>.</p></div>
+</section>
+
+<section class="slide" data-title="Mapping rows">
+  <header>
+    <div class="kicker">.map · .row · .q · .arrow · .a</div>
+    <h2>Each concern maps to what we do about it</h2>
+  </header>
+  <div class="map grow" style="align-content: space-evenly;">
+    <div class="row"><div class="q">Losing skills</div><div class="arrow">→</div><div class="a">You plan, decide and judge. Your own lists come first.</div></div>
+    <div class="row"><div class="q">Plausible but wrong</div><div class="arrow">→</div><div class="a">Name your own checks first, then read the evidence.</div></div>
+    <div class="row"><div class="q">Supervising students</div><div class="arrow">→</div><div class="a">The same habits, with take-home skills.</div></div>
+    <div class="row"><div class="q">Limits and risks</div><div class="arrow">→</div><div class="a">A sandbox: it writes only inside the exercise folder.</div></div>
+  </div>
+</section>
+
+<section class="slide spread" data-title="Lists">
+  <header>
+    <div class="kicker">ol.steps · ol.numlist · ul.rows · ul.tight</div>
+    <h2>Four list shapes for four jobs</h2>
+  </header>
+  <div class="grid g3">
+    <div class="card card-feature"><h3>ol.steps</h3><ol class="steps"><li><strong>Plan</strong> <span class="muted">· a sequence</span></li><li><strong>Build</strong> <span class="muted">· in order</span></li><li><strong>Check</strong> <span class="muted">· then decide</span></li></ol>
+      <h3 style="margin-top: 18px;">ul.tight</h3><ul class="tight"><li>Plain bullets</li><li>Kept short</li></ul></div>
+    <div class="card card-feature"><h3>ol.numlist</h3><ol class="numlist"><li>Intended change</li><li class="key">Acceptance criteria (li.key)</li><li>Authorised surface</li><li>Non-goals</li><li>Validation plan</li></ol></div>
+    <div class="card card-feature"><h3>ul.rows</h3><ul class="rows"><li>Rows with rules between them</li><li>For a list that is the slide</li><li>Each line one idea</li><li>Never more than six</li></ul></div>
+  </div>
+  <div class="banner push"><p>Pick the list by its job: <strong>a sequence, a contract, or the slide itself.</strong></p></div>
+</section>
+
+<section class="slide" data-title="Cross and check lists">
+  <header>
+    <div class="kicker">ul.xlist · ul.checklist</div>
+    <h2>What it never does, and what it always does</h2>
+  </header>
+  <div class="grid g2 grow" style="gap: 30px;">
+    <ul class="xlist" style="grid-template-columns: 1fr;"><li>Loosen a tolerance</li><li>Delete a failing test</li><li>Push without asking</li></ul>
+    <ul class="checklist" style="grid-template-columns: 1fr;"><li>Show the command and its output</li><li>Cite the source</li><li>Stop at a reserved decision</li></ul>
+  </div>
+  <div class="grid g2" style="margin-top: 20px; gap: 30px;">
+    <div class="card mini"><h3>ol.tight</h3><ol class="tight"><li>A numbered list</li><li>in small type</li></ol></div>
+    <div class="card mini center" style="display: flex; flex-direction: column;"><p class="bigq">.bigq</p><p class="cap">.center · .cap: a caption line</p></div>
+  </div>
+  <div class="callout" style="margin-top: 20px;"><p>Short phrases in large type: <strong>these are rules to remember</strong>, not paragraphs to read.</p></div>
+</section>
+
+<section class="slide spread" data-title="Big number and question">
+  <header>
+    <div class="kicker">.question · .bignum · .quote-banner</div>
+    <h2>Ask the room, then reveal the number</h2>
+  </header>
+  <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 36px; align-items: center;">
+    <div class="stack">
+      <div class="question frag" data-frag="1"><p>.question: how many decisions did I make?</p></div>
+      <div class="bignum frag" data-frag="2" data-source="decisions.md">29<small>.bignum small: the context</small></div>
+    </div>
+    <div class="stack frag" data-frag="3">
+      <div class="quote-banner"><p>“.quote-banner: a quotation that carries the point.”</p><span class="src">.src · its source</span></div>
+      <div class="callout callout-warm"><p><strong>Ask first, then reveal:</strong> the room commits to a guess before the number appears.</p></div>
+    </div>
+  </div>
+  <div class="banner"><p>.slide.spread shares the leftover height between the blocks, <strong>so no single hole opens up.</strong></p></div>
+</section>
+
+<section class="slide spread" data-title="Comparison and tally">
+  <header>
+    <div class="kicker">.vs · .who · .tally</div>
+    <h2>Two statements disagree; a tally shows the split</h2>
+  </header>
+  <div class="vs">
+    <div class="card"><span class="who">.who: my draft</span><p>“Each aspect is implemented and <strong>ready to apply</strong>.”</p></div>
+    <div class="card"><span class="who">The README</span><p>“It is <strong>in development</strong>; nothing has been submitted.”</p></div>
+  </div>
+  <p class="chart-title" style="margin-top: 30px;">.tally: 18 claims, as read by a challenger</p>
+  <div class="tally" data-source="challenger report, table 1">
+    <div style="flex: 2; background: var(--chart-1);">2 stood</div>
+    <div style="flex: 13; background: var(--chart-2);">13 narrowed</div>
+    <div style="flex: 2; background: var(--chart-3); color: var(--ink);">2 open</div>
+    <div style="flex: 1.4; background: var(--chart-5);">1 out</div>
+  </div>
+  <div class="callout push"><p>Tally segments take their colours from the style's --chart-1 to --chart-6.</p></div>
+</section>
+
+<section class="slide" data-title="Browser shot and figure">
+  <header>
+    <div class="kicker">.shot · .figure · figcaption</div>
+    <h2>A screenshot in a browser frame, and a result figure</h2>
+  </header>
+  <div class="grid grow" style="grid-template-columns: 1fr 1fr; gap: 36px;">
+    <div class="shot" style="align-self: start;">
+      <div class="bar"><i></i><i></i><i></i><span>out/explorer.html</span></div>
+      <img alt="A placeholder screenshot" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='520'%3E%3Crect width='800' height='520' fill='%23f7f8ff'/%3E%3Ccircle cx='400' cy='260' r='120' fill='%237b7fe6'/%3E%3Ctext x='400' y='470' font-size='34' text-anchor='middle' fill='%2345427a' font-family='Helvetica'%3E800 x 520 screenshot%3C/text%3E%3C/svg%3E">
+    </div>
+    <figure class="figure">
+      <img alt="A placeholder figure" style="max-height: 420px;" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='450'%3E%3Crect width='600' height='450' fill='%23fff' stroke='%23e5e7eb'/%3E%3Cpolyline points='40,400 160,300 280,320 400,180 560,60' fill='none' stroke='%23ea580c' stroke-width='6'/%3E%3C/svg%3E">
+      <figcaption>figcaption: what is plotted, for which data, and what to look at. Images keep their aspect ratio.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="slide bleed" data-title="Embedded page">
+  <div class="live-wrap"><iframe data-src="assets/gallery-embed.html" title="An embedded page"></iframe></div>
+  <span class="live live-corner">.slide.bleed · .live-wrap · .live-corner</span>
+</section>
+
+<section class="slide" data-title="Histogram and stacked bars">
+  <header>
+    <div class="kicker">Deck.charts.hist · Deck.charts.stacked</div>
+    <h2>Two more chart helpers, coloured by the style</h2>
+  </header>
+  <div class="grid" style="grid-template-columns: 380px 1fr; gap: 40px; align-items: end;">
+    <svg id="g-hist" width="100%" data-source="survey.csv, column J"></svg>
+    <div>
+      <p class="chart-title">How often do you use it?</p>
+      <p class="chart-sub">Share of each group. 53 answered.</p>
+      <svg id="g-stacked" width="100%" data-source="survey.csv, columns B and K"></svg>
+    </div>
+  </div>
+  <div class="callout push"><p><strong>Charts are drawn from the deck-data block,</strong> where every value has a source comment; the svg carries the data-source.</p></div>
+</section>
+
+<section class="slide spread" data-title="Start here">
+  <header>
+    <div class="kicker">ol.bigsteps · .card.mini · .badge · .live <span class="live">Live: terminal</span></div>
+    <h2>Three steps to start</h2>
+  </header>
+  <ol class="bigsteps">
+    <li><strong>Join a group</strong> of two to five, and pick a Driver.</li>
+    <li>Run <span class="cmd">./gate check</span> in the second terminal.</li>
+    <li>Read <code>BRIEF.md</code>, then paste its first prompt.</li>
+  </ol>
+  <div class="grid g3" style="margin-top: 20px; gap: 18px;">
+    <div class="card mini"><h3>Roles</h3><p><span class="badge">YOU</span>.badge marks the human's decision.</p></div>
+    <div class="card mini"><h3>Commands</h3><ul><li><span class="cmd">./gate unlock</span></li><li><span class="cmd">./gate hint</span></li></ul></div>
+    <div class="card mini"><h3>.chips</h3><div class="chips"><span>Plan 0:08</span><span>Build 0:26</span></div></div>
+  </div>
+  <div class="banner push"><p><strong>The deck's message, said one last time.</strong></p></div>
+</section>
+
+<!-- gallery:data
+const WORRIES = [   // 58 answered, up to two choices each
+  ["Losing skills", 42],          // src: survey.csv, column H
+  ["Plausible but wrong", 30],    // src: survey.csv, column H
+  ["Authorship", 12],             // src: survey.csv, column H
+  ["Environmental cost", 10],     // src: survey.csv, column H
+  ["Data privacy", 9]             // src: survey.csv, column H
+];
+const CONFIDENCE = [0, 0, 4, 12, 10];              // src: survey.csv, column J (agent users, 26 answered)
+const FREQ_KEYS = ["Daily", "Weekly", "Monthly", "Tried", "Never"];
+const FREQ = [      // 53 answered
+  ["PhD students", [14, 1, 3, 1, 1]],   // src: survey.csv, columns B and K
+  ["Postdocs", [6, 5, 2, 3, 2]],        // src: survey.csv, columns B and K
+  ["Staff", [4, 2, 3, 1, 5]]            // src: survey.csv, columns B and K
+];
+-->
+<!-- gallery:charts
+Deck.charts.hbar("g-hbar", WORRIES, { total: 58 });
+Deck.charts.hist("g-hist", CONFIDENCE, { title: "Confidence, 1 to 5", subtitle: "26 answered · average 4.2" });
+Deck.charts.stacked("g-stacked", FREQ, FREQ_KEYS, { darkText: [2, 3] });
+-->
