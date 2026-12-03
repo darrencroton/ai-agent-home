@@ -24,7 +24,7 @@ The skill assumes no content. The user supplies the topic, the sources and the s
 | `styles/<name>/` | A style: `style.css` and `STYLE.md` (its look, voice and components). `indigo` is the default. |
 | `styles/gallery.html` | Every component on one deck, rendered per style by `deck.py gallery`. |
 | `engine/` | Style-neutral engine (`deck.css`, `deck.js`) and the layout checker (`check.js`). |
-| `scripts/deck.py` | Scaffold, restyle, check, PDF, public copy, facts list, gallery. Python standard library and Chrome only. |
+| `scripts/deck.py` | Scaffold, restyle, check, PDF, public copy, facts list, code panes, gallery. Python standard library and Chrome only. |
 
 **Running deck.py.** This skill's folder is the directory holding this `SKILL.md`. Work out its absolute path once (for example `/Users/me/.agents/skills/slides`), then call the script by that full path every time. Quote it if it contains spaces, because shell variables and functions don't carry over between commands in most agent harnesses:
 
@@ -89,7 +89,7 @@ Where the request was silent, decide, and mark the decision **(proposed)**.
 
 **Stop and present the storyboard.** Build only after the user approves it or edits it. Skip this stop only when the user has said to go straight through.
 
-For a talk or results report, the user may want an independent review of the storyline (ask in step 2). If so, have another model review the storyboard against the sources and the audience through the `orchestrator` skill, as a read-only delegate with the model and effort the user names. Revise, and keep the review files with the storyboard. Do this before presenting the storyboard, so the user sees the reviewed version.
+For a talk or results report, the user may want an independent review of the storyline (ask in step 2). If so, have another model review the storyboard against the sources and the audience through the `orchestrator` skill, as a read-only delegate with the model and effort the user names. A read-only delegate usually has no network or ssh, so first copy the sources it needs into the deck's `build/` (for example `build/review/sources/`) and point it there. Revise, and keep the review files with the storyboard. Do this before presenting the storyboard, so the user sees the reviewed version.
 
 ### 4. Build
 
@@ -138,7 +138,7 @@ Keep `storyboard.md` in step with the deck. For a talk it becomes the running sh
    - `deck.py facts <deck>` lists every value that carries a source. `check` lists the numbers that don't, as `untraced`.
    - Each untraced number either gets a source, gets `data-nosource` because it is plainly not a claim (a date, a version, a list label), or is removed. An empty `data-source` is never a source.
    - Give an **independent checker** in a fresh context (a subagent, or an orchestrator delegate for high stakes) four things: the deck file, the screenshots, the facts list, and the untraced list, with the sources.
-   - It re-derives each value from its source, including numbers inside figures and screenshots, and checks consistency: totals against parts, "n of N" against the counts, a number that appears twice against itself, charts against the text.
+   - It re-derives each value from its source, including numbers inside figures and screenshots, compares every code excerpt, diff and equation with its file or paper, and checks consistency: totals against parts, "n of N" against the counts, a number that appears twice against itself, charts against the text.
    - Do your own pass too, compare the two, and resolve every disagreement against the source.
    - If the harness can't run an independent checker, do the check yourself and tell the user plainly that it was not independent.
 3. **Story.** Read the deck as the audience would. Does each title state its claim? Is the message reinforced rather than repeated? Does it end where it should (the hand-off, the decision, the next step)?
@@ -163,7 +163,7 @@ Then take feedback. After each round of changes, re-run `check` (and look at the
   - no speaker notes, HTML comments (in the deck and in embedded pages), `data-source` attributes or `src:` comments
   - It writes nothing if local paths would leak, and it lists them.
 
-  Then check the staged copy, keeping its scratch out of the folder: `deck.py check <new folder>/index.html --work <deck folder>/build/public-check`.
+  Then check the staged copy, keeping its scratch out of the folder: `deck.py check <new folder>/index.html --work <deck folder>/build/public-check`. It has no sources or source line by design, so expect `untraced` notes and, on slides that were full, a `gap` warning of about the source line's height. Errors, and any other warning, need fixing in the master.
 - Publishing (GitHub Pages, a private claude.ai link, anything else) happens only with the user's explicit go-ahead for that publication. Use the staged public copy, never the master.
 - Final running sheet: how to present (web, local, PDF), keys, timing, switches and what to prepare for each, and a late-running cut.
 
@@ -179,6 +179,7 @@ Then take feedback. After each round of changes, re-run `check` (and look at the
 | `pdf DECK [--out F.pdf] [--final-only] [--scale 1.5] [--force]` | Make a PDF with one page per reveal step. It refuses a deck with layout errors (unless `--force`), checks the page count before writing, and replaces an earlier PDF at the same path. |
 | `public DECK --out DIR [--keep-sources] [--allow-paths]` | Stage `DIR/index.html` and the assets it uses, with no notes or source paths. `DIR` must be new or empty. Writes nothing if local paths would leak. |
 | `facts DECK [--json]` | List every `data-source` value and every `src:` line in `deck-data`. |
+| `code FILE [--lines R] [--hl R] [--dim-comments] [--label L]`, `code --diff OLD NEW [--context N] [--hunks R] [--label L]` | Print a verbatim code excerpt or a unified diff as a pane to paste into a slide (see `authoring.md`, *Equations, code and diffs*). |
 | `gallery --style S --out DIR` | Build a style's component gallery. |
 
 `build/<deck name>/check/` beside the deck holds `report.json` and the screenshots. Each run overwrites them; nothing is deleted. `shots/INDEX.txt` lists the current set, since a removed slide's old screenshot can remain. Chrome's throwaway files and the PDF's page images go in the system temp folder.

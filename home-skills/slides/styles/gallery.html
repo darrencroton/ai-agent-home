@@ -269,6 +269,43 @@
   <div class="callout push"><p><strong>Charts are drawn from the deck-data block,</strong> where every value has a source comment; the svg carries the data-source.</p></div>
 </section>
 
+<section class="slide" data-title="Equations, code and a diff">
+  <header>
+    <div class="kicker">.eq · .eqn · math · .term.code · .term.diff · <span class="path">deck.py code</span></div>
+    <h2>A technical slide: the equation, the code that implements it, the change</h2>
+  </header>
+  <div class="card" data-source="a paper, Section 4, eqs. (1) and (2); Table 1">
+    <div class="grid g2" style="gap: 24px;">
+      <div class="eq"><math display="block"><mfrac><mrow><mi>d</mi><mi>N</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mo>−</mo><mfrac><mi>N</mi><mi>τ</mi></mfrac></math><span class="eqn">eq. (1)</span></div>
+      <div class="eq"><math display="block"><mi>τ</mi><mo>=</mo><msub><mi>τ</mi><mn>0</mn></msub><mfrac><msub><mi>M</mi><mtext>ref</mtext></msub><mi>M</mi></mfrac></math><span class="eqn">eq. (2)</span></div>
+    </div>
+    <p style="text-align: center; margin: 6px 0 0;">Inline, in body text: <math><msub><mi>τ</mi><mn>0</mn></msub><mo>=</mo><mn>1.8</mn><mo>×</mo><msup><mn>10</mn><mn>10</mn></msup><mspace width="0.2em"></mspace><mtext>yr</mtext></math></p>
+  </div>
+  <div class="grid" style="grid-template-columns: 1.4fr 1fr; gap: 24px; margin-top: 20px;">
+<div class="term code" data-source="src/decay.py @ 1a2b3c4, lines 5–7, 10–12">
+  <div class="bar"><i></i><i></i><i></i><span class="path">src/decay.py @ 1a2b3c4</span></div>
+<pre><span class="ln"> 5</span>def decay_time(mass, tau0, m_ref):
+<span class="ln"> 6</span><span class="dim">    # eq. (2): the timescale scales inversely with mass</span>
+<span class="ln"> 7</span>    <span class="hl">return tau0 * m_ref / mass</span>
+<span class="ln">  </span><span class="gap">⋮</span>
+<span class="ln">10</span>def step(n, dt, tau):
+<span class="ln">11</span><span class="dim">    # eq. (1) integrated exactly: never overshoots</span>
+<span class="ln">12</span>    <span class="hl">return n * math.exp(-dt / tau)</span></pre>
+</div>
+<div class="term diff" data-source="run.yaml: before → after, unified diff, hunks 1 of 1">
+  <div class="bar"><i></i><i></i><i></i><span class="path">run.yaml: before → after</span></div>
+<pre><span class="dim">@@ -2,4 +2,4 @@</span>
+   - infall: full_halo
+<span class="del">-  - reincorporation: full_halo</span>
+<span class="add">+  - decay: full_halo</span>
+ parameters:
+<span class="del">-  Factor: 0.15</span>
+<span class="add">+  Timescale: 1.8e10</span></pre>
+</div>
+  </div>
+  <p class="cap">Both panes were written by <code>deck.py code</code> from the files themselves: verbatim and escaped, with line numbers, a ⋮ gap, highlighted lines and dimmed comments.</p>
+</section>
+
 <section class="slide spread" data-title="Start here">
   <header>
     <div class="kicker">ol.bigsteps · .card.mini · .badge · .live <span class="live">Live: terminal</span></div>

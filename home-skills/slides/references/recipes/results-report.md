@@ -7,7 +7,7 @@ The job is mostly **distillation**. Records of finished work, especially campaig
 ## Establish
 
 - **Which work, and which records.** Find every record before choosing what to show. Records are often in another directory or on another machine: read them read-only, and copy what the deck shows into `assets/`.
-- **The reader.** The owner (who wants the verdict and the decisions), collaborators (who want the method and the evidence), or outsiders (who need context first). This sets how much method to show.
+- **The reader.** The owner (who wants the verdict and the decisions), collaborators (who want the method and the evidence), the technical team who build and maintain what the work used or changed (who want the how: see *Technical reports*), or outsiders (who need context first). This sets how much method to show.
 - **Presented or read.** If presented, ask about length and notes; if read, slides must stand alone.
 - **Status.** Is the work signed off, or is the report part of sign-off? Never present an unaccepted result as final.
 
@@ -51,6 +51,21 @@ Campaigns may still be running. Read only, with plain reads (`cat`, `ls`, `git l
 | Not tested / set aside | `ul.rows`, or a `.grid.g2` of "Not tested" and "Set aside" cards |
 | Effort | `.tiles`, and a `table.data` or a timeline of owner attention |
 | Decisions | `ol.numlist` with `li.key` for the one that matters most, each with its recommendation |
+| Equation to code | `.eq` in a `.card` beside a `.term.code` excerpt, highlighted on the lines that implement it |
+| The change | `.term.diff`, with a caption naming any hunks left out |
+
+## Technical reports
+
+For the people who build and maintain the code, platform or tools the work used, the arc stays the same, but the method part grows and gets specific:
+
+- **The change itself.** The equation or specification next to the code that implements it, and the diff that switches it on. Write the equation as MathML in `.eq`. Make the code and diff panes (`.term.code`, `.term.diff`) with `deck.py code`, never by hand (`authoring.md`, *Equations, code and diffs*).
+- **What the source left open,** and how the implementation decided each point: a `table.data`, one row per decision.
+- **Interfaces and units.** What the change reads and writes, the unit conversions, and any trap in how the platform labels things.
+- **The pipeline.** The chain from inputs to verdicts (`.flow`), with the controls on each instrument.
+- **How the work ran.** Roles, review gates and the timeline, from the records (an SVG timeline or a `.flow`).
+- **What the platform and tools made easy or hard,** quoted from the records (for a campaign, the `Platform:` and `Machinery:` entries in `evidence.md`), and the changes they argue for. Present those as the records' proposals, not as decisions.
+
+Expect 20 or more slides for a 30-minute session. Keep code walk-throughs on slides rather than live switches unless the user asks for a live demo.
 
 ## Checks particular to reports
 

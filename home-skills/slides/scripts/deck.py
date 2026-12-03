@@ -18,6 +18,10 @@ Subcommands
   public DECK --out DIR                   DIR/index.html + the assets it uses (DIR new or empty), without notes or
                                           source paths, ready to publish (after approval)
   facts DECK [--json]                     every sourced value (data-source and deck-data src comments)
+  code FILE [--lines R] [--hl R] [--label L]
+  code --diff OLD NEW [--context N] [--hunks R] [--label L]
+                                          print a verbatim code excerpt (line numbers, gaps, highlights) or a
+                                          unified diff as an HTML pane to paste into a slide
   gallery --style S --out DIR             every component of a style on one deck, for review
 
 Screenshots go in <deck dir>/build/<deck name>/check/shots/ (overwritten each run, never deleted). Only the
@@ -31,6 +35,7 @@ from __future__ import annotations
 import argparse
 import atexit
 import concurrent.futures as cf
+import difflib
 import html
 import json
 import os
@@ -784,9 +789,278 @@ def cmd_pdf(a: argparse.Namespace) -> None:
 
 # ---------------------------------------------------------------- public
 
-SOURCE_ATTR_RE = re.compile(
-    r"""\s+data-source\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", re.I
+# One attribute inside a start tag's raw text, matched left to right so a value is never read as a name
+WS = "[ \\t\\n\\f\\r]"  # HTML's whitespace (a no-break space is part of a value, not a separator)
+ATTR_RE = re.compile(
+    rf"""{WS}*([^ \t\n\f\r"'>/=]+)(?:{WS}*={WS}*("[^"]*"|'[^']*'|[^ \t\n\f\r>]+))?|{WS}*/"""
 )
+
+
+class Unsure(Exception):
+    """The tokenizer met JavaScript outside the subset it reads with certainty."""
+
+
+LINE_END = re.compile("[\n\r\u2028\u2029]")  # JavaScript's line terminators
+SRC_NOTE = re.compile(r"//\s*src:")  # a provenance note, also inside another comment
+JS_WORDS = frozenset(
+    "await break case catch class const continue debugger default delete do else enum export "
+    "extends false finally for function if import in instanceof let new null of return static "
+    "super switch this throw true try typeof var void while with yield".split()
+)  # reserved and contextual words: a "/" after one may start a regex
+# "(...)" after one of these is a header, not a value
+CONTROL_WORDS = {"if", "while", "for", "with"}
+
+
+def strip_js_src_comments(js: str) -> str:
+    """Remove '// src: ...' notes from data-like JavaScript, with the blanks before each. A note
+    ends a line comment, alone ("// src: a.csv") or after other comment text ("// old // src: b").
+
+    It reads a subset with certainty: strings, templates without ${...}, comments, and a "/" only
+    where it can be nothing but division, on the same line as the token before it, which is a
+    number, a plain name (not a reserved word, not a property after "." or "?."), "]", or a ")"
+    that does not close an if/while/for/with header. There are no regex literals. Anything else
+    (any other "/", a ${...} substitution, ++, --, <!--, a backslash outside a string, an
+    unbalanced ")", an unterminated string or comment, a note inside a block comment, a note with
+    an unpaired quote, "*/" or "</") raises Unsure, and the caller keeps the script byte for byte and reports it. So a
+    script is never broken, and a note is never kept silently."""
+    cut: list[tuple[int, int]] = []
+    i, n = 0, len(js)
+    # the last token: value (a "/" after it divides), ctl (if/while/for/with) or op
+    prev = "op"
+    newline = dot = False  # a line terminator since the last token / that token was "."
+    parens: list[bool] = []  # for each open "(": is it a control header?
+    while i < n:
+        c = js[i]
+        if c.isspace():
+            newline |= bool(LINE_END.match(c))
+            i += 1
+            continue
+        if js.startswith("//", i):
+            m = LINE_END.search(js, i)
+            end = m.start() if m else n
+            at = SRC_NOTE.search(js, i, end)
+            if at:
+                # never start inside the comment's own "//" ("/// src:" matches one slash in)
+                first = at.start() if at.start() == i else max(at.start(), i + 2)
+                note = js[first:end]
+                if (
+                    any(note.count(q) % 2 for q in "\"'`")
+                    or "*/" in note
+                    or "</" in note
+                ):
+                    # a cut inside a string, template or block comment would leave its closer
+                    # behind (an odd quote, */ or </script>); a real note's quotes come in pairs
+                    raise Unsure("a src: comment with an unpaired quote or a closer")
+                start = first  # blanks before it are code's or the comment's own
+                while start > 0 and js[start - 1] in " \t":
+                    start -= 1
+                cut.append((start, end))
+            i = end
+            continue
+        if js.startswith("/*", i):
+            end = js.find("*/", i + 2)
+            if end < 0:
+                raise Unsure("an unterminated block comment")
+            if SRC_NOTE.search(js, i, end):
+                raise Unsure("a src: note inside a block comment")
+            newline |= bool(LINE_END.search(js, i, end))
+            i = end + 2
+            continue
+        if c == "/" and (newline or prev != "value"):
+            raise Unsure("a '/' that might start a regex")
+        if c == "\\" or js.startswith(("++", "--", "<!--"), i):
+            raise Unsure(f"{js[i : i + 2]!r} outside a string")
+        # a name after "." (or "?.", even across blanks and comments) is a property, even "if"
+        prop, newline, dot = dot, False, False
+        j = i + 1
+        if c in "\"'`":  # a string or template
+            while j < n and js[j] != c:
+                if js[j] == "\\":
+                    j += 1
+                elif c == "`" and js.startswith("${", j):
+                    raise Unsure("a template substitution")
+                elif c != "`" and LINE_END.match(js, j):
+                    raise Unsure("an unterminated string")
+                j += 1
+            if j >= n:
+                raise Unsure("an unterminated string")
+            i, prev = j + 1, "op"
+        elif c.isdigit() or (c == "." and js[j : j + 1].isdigit()):  # 26, .5, 1e3
+            while j < n and (js[j].isalnum() or js[j] in "_."):
+                j += 1
+            i, prev = j, "value"
+        elif c.isalnum() or c in "_$":  # a name
+            while j < n and (js[j].isalnum() or js[j] in "_$"):
+                j += 1
+            name, i = js[i:j], j
+            if prop:
+                prev = "op"
+            elif name in CONTROL_WORDS or (name == "await" and prev == "ctl"):
+                prev = "ctl"  # if, while, for, with, and the await of "for await"
+            else:
+                prev = "op" if name in JS_WORDS else "value"
+        else:  # punctuation, one character at a time
+            if c == "(":
+                parens.append(prev == "ctl")
+                prev = "op"
+            elif c == ")":
+                if not parens:
+                    raise Unsure("an unbalanced ')'")
+                prev = "op" if parens.pop() else "value"
+            else:
+                prev = "value" if c == "]" else "op"
+            dot, i = c == ".", j
+    out, last = [], 0
+    for a, b in cut:
+        out.append(js[last:a])
+        last = b
+    out.append(js[last:])
+    return "".join(out)
+
+
+# Elements whose contents are text, even if they look like tags. Newer HTMLParsers know some of
+# them; Python 3.9's knows none, so the parsers below skip tags inside them. A <plaintext> never ends.
+RAW_TEXT = frozenset({"textarea", "title", "xmp", "plaintext"})
+
+
+class _RawTextAware(HTMLParser):
+    """An HTMLParser whose subclasses track the open RAW_TEXT element in self._raw. Inside one, a
+    <script> or <style> is text: it must not swallow the element's end tag (Python 3.9 would)."""
+
+    _raw: str | None = None
+
+    def set_cdata_mode(self, elem, **kwargs):
+        if self._raw in (None, elem):
+            super().set_cdata_mode(elem, **kwargs)
+
+
+class _ScriptBodies(_RawTextAware):
+    """Offsets of the body of every real <script> element (optionally only those with a given id),
+    found by an HTML parser, so script-like text in other elements is never touched."""
+
+    def __init__(self, text: str, script_id: str | None) -> None:
+        super().__init__(convert_charrefs=True)
+        starts = [0]
+        for line in text.split("\n"):
+            starts.append(starts[-1] + len(line) + 1)
+        self._starts, self._id = starts, script_id
+        self.bodies: list[tuple[int, int]] = []
+        self._open: int | None = None
+        self._raw: str | None = None
+
+    def _at(self) -> int:
+        line, col = self.getpos()
+        return self._starts[line - 1] + col
+
+    def handle_starttag(self, tag, attrs):
+        if self._raw:
+            return
+        if tag in RAW_TEXT:
+            self._raw = tag
+        elif tag == "script" and (
+            self._id is None or dict(attrs).get("id") == self._id
+        ):
+            self._open = self._at() + len(self.get_starttag_text() or "")
+
+    def handle_startendtag(self, tag, attrs):
+        """A self-closed <script .../> has no body (HTMLParser would otherwise report it twice)."""
+
+    def handle_endtag(self, tag):
+        if self._raw:
+            if tag == self._raw != "plaintext":
+                self._raw = None
+            return
+        if tag == "script" and self._open is not None:
+            self.bodies.append((self._open, self._at()))
+            self._open = None
+
+
+def strip_src_comments(text: str, script_id: str | None = None) -> tuple[str, int]:
+    """Remove '// src:' provenance comments from the bodies of real script elements (only the one
+    with id `script_id` if given), leaving the tags and everything outside scripts untouched.
+    Returns the text and how many scripts with a '// src:' note were kept unchanged because the
+    tokenizer could not read them with certainty."""
+    p = _ScriptBodies(text, script_id)
+    p.feed(text)
+    p.close()
+    out, last, unsure = [], 0, 0
+    for a, b in p.bodies:
+        body = text[a:b]
+        try:
+            body = strip_js_src_comments(body)
+        except Unsure:
+            unsure += bool(SRC_NOTE.search(body))
+        out.append(text[last:a] + body)
+        last = b
+    out.append(text[last:])
+    return "".join(out), unsure
+
+
+class _StartTags(_RawTextAware):
+    """Offsets and raw text of every real start tag, found by an HTML parser: text, escaped markup,
+    comments and the contents of <script>, <style> and the RAW_TEXT elements are never tags."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(convert_charrefs=True)
+        starts = [0]  # line starts, counting "\n" only, as HTMLParser.getpos() does
+        for line in text.split("\n"):
+            starts.append(starts[-1] + len(line) + 1)
+        self._starts = starts
+        self.tags: list[tuple[int, str]] = []
+        self._raw: str | None = None
+
+    def handle_starttag(self, tag, attrs):
+        self.handle_startendtag(tag, attrs)
+        if not self._raw and tag in RAW_TEXT:
+            self._raw = tag
+
+    def handle_startendtag(self, tag, attrs):
+        """Record a tag; a self-closed one (an SVG <title/>) opens no raw text."""
+        if self._raw:
+            return
+        raw = self.get_starttag_text() or ""
+        line, col = self.getpos()
+        self.tags.append((self._starts[line - 1] + col, raw))
+
+    def handle_endtag(self, tag):
+        if tag == self._raw != "plaintext":
+            self._raw = None
+
+
+def drop_source_attr(raw: str) -> tuple[str, int]:
+    """A start tag's raw text without its data-source attribute(s), everything else byte for byte."""
+    m = re.match(r"<[^ \t\n\f\r/>]+", raw)
+    if not m:
+        return raw, 0
+    out, pos, n = [m.group(0)], m.end(), 0
+    while pos < len(raw):
+        a = ATTR_RE.match(raw, pos)
+        if not a or a.end() == pos:
+            out.append(raw[pos:])
+            break
+        if (a.group(1) or "").lower() == "data-source":
+            n += 1
+        else:
+            out.append(raw[pos : a.end()])
+        pos = a.end()
+    return "".join(out), n
+
+
+def strip_source_attrs(text: str) -> tuple[str, int]:
+    """Remove data-source attributes from real start tags only; return the text and how many went."""
+    p = _StartTags(text)
+    p.feed(text)
+    p.close()
+    out, last, n = [], 0, 0
+    for at, raw in p.tags:
+        if not raw or text[at : at + len(raw)] != raw:
+            continue  # the parser's offset doesn't match the text exactly: leave this tag alone
+        new, k = drop_source_attr(raw)
+        if k:
+            out.append(text[last:at] + new)
+            last, n = at + len(raw), n + k
+    out.append(text[last:])
+    return "".join(out), n
 
 
 class _NotesSpans(HTMLParser):
@@ -846,7 +1120,7 @@ def strip_notes(text: str) -> tuple[str, int]:
     return "".join(out), len(p.spans)
 
 
-def sanitize(doc: str, keep_sources: bool) -> tuple[str, int, int]:
+def sanitize(doc: str, keep_sources: bool) -> tuple[str, int, int, int]:
     doc, n_notes = strip_notes(doc)
     if re.search(r"<aside\b[^>]*\bnotes\b", doc, re.I):
         die(
@@ -856,17 +1130,15 @@ def sanitize(doc: str, keep_sources: bool) -> tuple[str, int, int]:
     doc = re.sub(r"<!--(?!\s*/?slides:).*?-->", "", doc, flags=re.S)
     cfg = read_config(doc)
     cfg["notes"] = False
-    n_src = 0
+    n_src = unsure = 0
     if not keep_sources:
-        doc, n_src = SOURCE_ATTR_RE.subn("", doc)
+        doc, n_src = strip_source_attrs(doc)
         cfg["showSources"] = False
-        doc = re.sub(
-            r'<script id="deck-data">.*?</script>',
-            lambda m: re.sub(r"[ \t]*//\s*src:[^\n]*", "", m.group(0)),
-            doc,
-            flags=re.S,
+        cfg["trace"] = (
+            False  # sources are gone on purpose, so checking the copy must not ask for them
         )
-    return write_config(doc, cfg), n_notes, n_src
+        doc, unsure = strip_src_comments(doc)
+    return write_config(doc, cfg), n_notes, n_src, unsure
 
 
 class _NotesFinder(HTMLParser):
@@ -902,14 +1174,18 @@ def cmd_public(a: argparse.Namespace) -> None:
             f"{out_dir} is not empty; give a new or empty folder (nothing is overwritten or deleted)",
             2,
         )
-    doc, n_notes, n_src = sanitize(deck.read_text(), a.keep_sources)
+    doc, n_notes, n_src, unsure = sanitize(deck.read_text(), a.keep_sources)
+    kept: list[str] = [f"{unsure} script(s) in the deck"] if unsure else []
 
-    def clean(text: str) -> str:
-        """An embedded page is published too: no comments, notes or (unless kept) source annotations."""
+    def clean(text: str, rel: str | None = None) -> str:
+        """An embedded page is published too: no comments, notes or (unless kept) source annotations.
+        rel is given when staging, so each page left with src: comments is reported once."""
         text = strip_notes(re.sub(r"<!--.*?-->", "", text, flags=re.S))[0]
         if not a.keep_sources:
-            text = SOURCE_ATTR_RE.sub("", text)
-            text = re.sub(r"[ \t]*//\s*src:[^\n]*", "", text)
+            text = strip_source_attrs(text)[0]
+            text, k = strip_src_comments(text)
+            if k and rel:
+                kept.append(f"{k} script(s) in {rel}")
         return text
 
     files, problems = asset_closure(deck, doc, clean)
@@ -922,7 +1198,7 @@ def cmd_public(a: argparse.Namespace) -> None:
         dst = stage / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         if Path(rel).suffix.lower() in {".html", ".htm"}:
-            dst.write_text(clean((deck.parent / rel).read_text(errors="replace")))
+            dst.write_text(clean((deck.parent / rel).read_text(errors="replace"), rel))
         else:
             shutil.copyfile(deck.parent / rel, dst)
     # Validate exactly what would be published
@@ -952,6 +1228,13 @@ def cmd_public(a: argparse.Namespace) -> None:
         f"{n_src} data-source attributes; N key off.\nBefore publishing, check the staged copy with its scratch kept "
         f"out of the folder:\n  deck.py check {out_dir / 'index.html'} --work {deck.parent / 'build' / 'public-check'}"
     )
+    if kept:
+        print(
+            "NOTE: '// src:' comments were left in "
+            + "; ".join(kept)
+            + ", because that JavaScript could not be read with certainty and is never altered. "
+            "If they must not be published, remove them in the master and stage again."
+        )
 
 
 # ---------------------------------------------------------------- facts
@@ -1069,6 +1352,185 @@ def cmd_facts(a: argparse.Namespace) -> None:
         f"\n{len(facts)} sourced values on slides, {len(data)} sourced data lines. "
         "Numbers with no source are listed as 'untraced' by check; figures and screenshots are not listed here."
     )
+
+
+# ---------------------------------------------------------------- code
+
+CHAR_EM = 0.6  # a monospace character is about 0.6em wide
+TERM_PAD = 36  # the pane's left and right padding in px (style.css: .term.code pre)
+COMMENT_STARTS = ("#", "//", "/*", "*", "--", "%", ";", '"""')
+# C preprocessor lines start with "#" but are code
+C_DIRECTIVE = re.compile(  # spaces after "#" only before names that are not English words
+    r"#(?:[ \t]*(?:include|define|undef|ifdef|ifndef|endif|pragma)|(?:if|elif|else|error|warning|line))\b"
+)
+
+
+def is_comment(line: str) -> bool:
+    t = line.lstrip()
+    return t.startswith(COMMENT_STARTS) and not C_DIRECTIVE.match(t)
+
+
+def parse_ranges(spec: str, last: int, what: str) -> list[tuple[int, int]]:
+    """'70-82,99-106' -> [(70, 82), (99, 106)], checked against 1..last, in order, not overlapping."""
+    out: list[tuple[int, int]] = []
+    for part in spec.split(","):
+        m = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+))?\s*", part)
+        if not m:
+            die(f"{what}: '{part}' is not N or N-M", 2)
+        lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+        if lo > hi:
+            die(f"{what}: {lo}-{hi} runs backwards", 2)
+        if not 1 <= lo <= hi <= last:
+            die(f"{what}: {lo}-{hi} is outside 1-{last}", 2)
+        if out and lo <= out[-1][1]:
+            die(f"{what}: ranges must be in order and not overlap", 2)
+        out.append((lo, hi))
+    return out
+
+
+def numbers_in(spans: list[tuple[int, int]]) -> list[int]:
+    return [n for lo, hi in spans for n in range(lo, hi + 1)]
+
+
+def read_text_raw(path: str) -> str:
+    """The file's text exactly, line endings included."""
+    f = Path(path).expanduser()
+    if not f.is_file():
+        die(f"not a file: {f}", 2)
+    try:
+        with open(f, encoding="utf-8", newline="") as fh:
+            return fh.read()
+    except UnicodeDecodeError:
+        die(f"not UTF-8 text: {f}", 2)
+
+
+def split_lines(text: str) -> list[str]:
+    """Lines without their endings (CRLF, CR or LF); an empty file has none."""
+    lines = re.split(r"\r\n|\r|\n", text)
+    return lines[:-1] if lines[-1] == "" else lines
+
+
+def esc(t: str) -> str:
+    return html.escape(t, quote=False)
+
+
+def pane(kind: str, label: str, source: str, rows: list[str], widest: int) -> str:
+    print(
+        f"{len(rows)} lines, widest {widest} characters: about "
+        f"{round(widest * CHAR_EM * 15 + TERM_PAD)}px wide at 15px, "
+        f"{round(widest * CHAR_EM * 13 + TERM_PAD)}px at 13px (the slide's content is 1136px)",
+        file=sys.stderr,
+    )
+    return (
+        f'<div class="term {kind}" data-source="{html.escape(source)}">\n'
+        f'  <div class="bar"><i></i><i></i><i></i><span class="path">{esc(label)}</span></div>\n'
+        "<pre>" + "\n".join(rows) + "</pre>\n</div>"
+    )
+
+
+def code_diff(a: argparse.Namespace) -> None:
+    if a.file or a.lines is not None or a.hl is not None or a.dim_comments:
+        die("--diff takes two files, and no FILE, --lines, --hl or --dim-comments", 2)
+    if a.context < 0:
+        die("--context must be 0 or more", 2)
+    old_p, new_p = a.diff
+    old_t, new_t = read_text_raw(old_p), read_text_raw(new_p)
+    old, new = split_lines(old_t), split_lines(new_t)
+    if old == new:
+        if old_t == new_t:
+            die("the two files are identical", 1)
+        die(
+            "the files differ only in line endings or the final newline, which a pane can't show: "
+            "say so in words instead",
+            1,
+        )
+    hunks: list[list[str]] = []
+    for line in difflib.unified_diff(old, new, n=a.context, lineterm=""):
+        if line.startswith("@@"):
+            hunks.append([])
+        if hunks:  # skips the ---/+++ file header
+            hunks[-1].append(line)
+    keep = (
+        numbers_in(parse_ranges(a.hunks, len(hunks), "--hunks"))
+        if a.hunks is not None
+        else list(range(1, len(hunks) + 1))
+    )
+    rows, widest = [], 0
+    for n in keep:
+        if rows:
+            rows.append("")
+        for line in hunks[n - 1]:
+            widest = max(widest, len(line.expandtabs(4)))
+            cls = {"@": "dim", "-": "del", "+": "add"}.get(line[:1], "")
+            rows.append(f'<span class="{cls}">{esc(line)}</span>' if cls else esc(line))
+    label = a.label or f"{old_p} → {new_p}"
+    shown = ", ".join(map(str, keep))
+    print(
+        f"hunks shown: {shown} of {len(hunks)}"
+        + ("" if len(keep) == len(hunks) else "; say on the slide which were left out")
+        + f"; a unified diff with {a.context} line(s) of context: describe it that way, "
+        "not as a command that was not run",
+        file=sys.stderr,
+    )
+    print(
+        pane(
+            "diff",
+            label,
+            f"{label}, unified diff, hunks {shown} of {len(hunks)}",
+            rows,
+            widest,
+        )
+    )
+
+
+def code_excerpt(a: argparse.Namespace) -> None:
+    if a.hunks is not None or a.context != 1:
+        die("--hunks and --context are for --diff", 2)
+    lines = split_lines(read_text_raw(a.file))
+    if not lines:
+        die(f"empty file: {a.file}", 2)
+    spans = (
+        parse_ranges(a.lines, len(lines), "--lines")
+        if a.lines is not None
+        else [(1, len(lines))]
+    )
+    hl = (
+        set(numbers_in(parse_ranges(a.hl, len(lines), "--hl")))
+        if a.hl is not None
+        else set()
+    )
+    missing = sorted(hl - set(numbers_in(spans)))
+    if missing:
+        die(f"--hl lines {missing} are not in --lines", 2)
+    w = len(str(spans[-1][1]))
+    rows, widest = [], 0
+    for i, (lo, hi) in enumerate(spans):
+        if i and lo > spans[i - 1][1] + 1:  # a gap only where lines were left out
+            rows.append(f'<span class="ln">{" " * w}</span><span class="gap">⋮</span>')
+        for n in range(lo, hi + 1):
+            t = lines[n - 1]
+            widest = max(widest, len(t.expandtabs(4)) + w + 2)
+            if n in hl and t.strip():  # an explicit highlight wins over dimming
+                lead = len(t) - len(t.lstrip())
+                body = esc(t[:lead]) + f'<span class="hl">{esc(t[lead:])}</span>'
+            elif a.dim_comments and is_comment(t):
+                body = f'<span class="dim">{esc(t)}</span>'
+            else:
+                body = esc(t)
+            rows.append(f'<span class="ln">{n:>{w}}</span>{body}')
+    label = a.label or a.file
+    where = ", ".join(f"{lo}–{hi}" if lo != hi else f"{lo}" for lo, hi in spans)
+    word = "line" if len(spans) == 1 and spans[0][0] == spans[0][1] else "lines"
+    print(pane("code", label, f"{label}, {word} {where}", rows, widest))
+
+
+def cmd_code(a: argparse.Namespace) -> None:
+    if a.diff:
+        code_diff(a)
+    elif a.file:
+        code_excerpt(a)
+    else:
+        die("give a FILE to excerpt, or --diff OLD NEW", 2)
 
 
 # ---------------------------------------------------------------- gallery
@@ -1237,6 +1699,36 @@ def main() -> None:
     p.add_argument("deck")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_facts)
+
+    p = sub.add_parser(
+        "code",
+        help="print a verbatim code excerpt or a diff as a .term.code / .term.diff pane",
+    )
+    p.add_argument("file", nargs="?", help="the file to excerpt (a local copy)")
+    p.add_argument(
+        "--lines", help="line ranges to show, e.g. 70-82,99-106 (default: all)"
+    )
+    p.add_argument("--hl", help="lines to highlight, e.g. 73,77-78")
+    p.add_argument(
+        "--dim-comments",
+        action="store_true",
+        help='dim whole-line comments (lines starting #, //, /*, *, --, %%, ; or """)',
+    )
+    p.add_argument(
+        "--diff",
+        nargs=2,
+        metavar=("OLD", "NEW"),
+        help="a unified diff of two files instead",
+    )
+    p.add_argument(
+        "--context", type=int, default=1, help="diff context lines (default 1)"
+    )
+    p.add_argument("--hunks", help="diff hunks to show, e.g. 1,3 (default: all)")
+    p.add_argument(
+        "--label",
+        help="the bar's text and the source: the real path and commit, e.g. 'src/x.c @ 5569efd6'",
+    )
+    p.set_defaults(fn=cmd_code)
 
     p = sub.add_parser("gallery", help="build a style's component gallery")
     p.add_argument("--style", default="indigo")

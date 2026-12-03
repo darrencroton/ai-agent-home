@@ -30,6 +30,7 @@
   --head: Raleway, "Helvetica Neue", Arial, sans-serif;
   --body: "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --math: "STIX Two Math", "Cambria Math", "Latin Modern Math", math;
   /* Chart palette: 1-2 indigo, 3 pale, 4-5 warm, 6 deep. Highlight = the accent. */
   --chart-1: #5458c9; --chart-2: #7b7fe6; --chart-3: #b9bcf2; --chart-4: #fdba8c; --chart-5: #ea580c; --chart-6: #45427a;
   --chart-highlight: #ea580c;
@@ -45,6 +46,7 @@ h1, h2, h3, h4 { font-family: var(--head); color: var(--indigo-deep); margin: 0;
 .slide > header .lead { color: var(--indigo-deep); font-size: 22px; margin: 10px 0 0; line-height: 1.4; }
 .kicker { color: var(--accent); font-size: 15px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; margin-bottom: 8px; }
 .kicker a { text-transform: none; letter-spacing: 0.3px; font-family: var(--mono); font-size: 16px; color: var(--accent-ink); text-decoration: none; border-bottom: 1.5px solid #fdba74; }
+.kicker .path, .kicker code { text-transform: none; letter-spacing: 0.3px; font-family: var(--mono); font-size: 16px; color: var(--accent-ink); background: none; padding: 0; }
 p, li { font-size: 21px; line-height: 1.45; }
 .muted { color: var(--muted); }
 strong { color: var(--indigo-deep); }
@@ -203,6 +205,18 @@ table.data tr.key td { background: var(--accent-soft); }
 .term .del { color: #fca5a5; }
 .term .dim { color: #8f8aa3; }
 .term .hl { background: rgba(234,88,12,0.35); border-radius: 3px; }
+.term .bar .path { font-family: var(--mono); font-size: 13.5px; letter-spacing: 0; text-transform: none; }
+.term.code, .term.diff { font-size: 15px; line-height: 1.45; padding-bottom: 12px; }
+.term.code .bar, .term.diff .bar { margin-bottom: 10px; }
+.term.code pre, .term.diff pre { white-space: pre; padding: 0 18px; tab-size: 4; }
+.term .ln { display: inline-block; min-width: 2ch; margin-right: 1.5ch; text-align: right; color: #6f6a85; user-select: none; }
+.term .gap { color: #8f8aa3; }
+
+/* Equations: native MathML. .eq centres a display equation with its label on the right. */
+math { font-family: var(--math); font-size: 1.1em; color: var(--indigo-deep); }
+.eq { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 16px; margin: 8px 0; }
+.eq math { grid-column: 2; font-size: 30px; margin: 0; }
+.eq .eqn { grid-column: 3; justify-self: end; font-size: 15px; color: var(--muted); white-space: nowrap; }
 .pane-paper { border-radius: var(--radius); background: #fff; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(30,28,38,0.10); overflow: hidden; display: flex; flex-direction: column; }
 .pane-paper .bar { background: #f1f1f4; border-bottom: 1px solid var(--line); }
 .pane-paper .bar i, .shot .bar i { width: 11px; height: 11px; border-radius: 50%; background: #d4d4d8; display: block; }

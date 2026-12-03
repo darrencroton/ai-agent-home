@@ -91,8 +91,26 @@ In the URL, `#5` opens slide 5, `#5.2` opens it with two steps shown, and `#5.99
   - a hyphenated name whose letters include a capital (`F-20`, `COVID-19`)
 
   Anything else is counted, including a number with a unit after it (`78k`, `24.3M`) or a lowercase hyphenation (`km-20`), so when in doubt the checker warns.
-- Numbers inside `code`, `pre` and `.term` are treated as illustrations and are not checked.
-- In `deck-data`, end each value's line with `// src: …`. `deck.py facts` lists both kinds for the numbers check.
+- Numbers inside `code`, `pre` and `.term` are treated as illustrations and are not checked. Numbers in equations (`<math>`) are checked, except subscripts and `.eqn` labels.
+- In `deck-data`, end each value's line with `// src: …`. `deck.py facts` lists both kinds for the numbers check. Quotes in these notes must come in pairs (`"By day"`, not an apostrophe), and the script must stay plain data: `deck.py public` removes notes only from data-like scripts (values, strings, comments and arithmetic, with no regular expressions, `${…}` or `++`), and keeps any other script exactly as it is and reports it.
+
+## Equations, code and diffs
+
+Technical decks show the equation, the code that implements it, and the change. Each has a component, and each is a quotation that the numbers check compares with its source.
+
+**Equations** are native MathML. Chrome draws it with no library and no network, so it works offline and in the PDF. Write `<math display="block">` inside `.eq` for a display equation, with an `.eqn` label giving its number in the source, and plain `<math>` inline. Put `data-source` on the element that holds them (the paper, section and equation number), because the numbers in `<mn>` are checked like any others (the `.eqn` label and subscripts such as the 0 of τ₀ are taken as names). Keep inline maths in body-size text (18px or more): sub- and superscripts render at about 70% and `check` flags anything under 12px. Copy an equation from the source paper exactly, including its sign. If you read it differently from how it is printed, say so on the slide.
+
+```html
+<div class="eq"><math display="block"><msub><mi>t</mi><mtext>reinc</mtext></msub><mo>=</mo><msup><mi>γ</mi><mo>′</mo></msup><mfrac><mrow><msup><mn>10</mn><mn>10</mn></msup><msub><mi>M</mi><mo>⊙</mo></msub></mrow><msub><mi>M</mi><mtext>vir</mtext></msub></mfrac></math><span class="eqn">eq. (8)</span></div>
+```
+
+**Code excerpts and diffs** come from `deck.py code`, never retyped. It reads a local copy of the file and prints a `.term.code` pane: the lines verbatim and HTML-escaped, line numbers, a `⋮` line between ranges, `--hl` lines highlighted, and `--dim-comments` dimming whole-line comments (lines that start with `#`, `//`, `/*`, `*`, `--`, `%`, `;` or `"""`, but not C preprocessor lines such as `#define`; a highlighted line is never dimmed). `--diff OLD NEW` prints a `.term.diff` pane, a unified diff with `--context` lines of context (default 1), and `--hunks` picks which hunks to show. Files that differ only in line endings or the final newline are refused: say that in words. Paste the output into the slide. It also prints the pane's width at 15px, so you can choose the layout before checking.
+
+- Copy the file at the commit the deck describes into `build/` first (for example `git show <commit>:<path>` over ssh), and pass `--label "<path in the repository> @ <commit>"`. The label goes in the bar and in the pane's `data-source`.
+- Show the few lines that carry the slide's claim, at most about 22 lines. Cut the rest with ranges rather than shrinking the font: 15px is already below body size, and 13px is the floor for code.
+- Describe a diff as what it is ("unified diff, one line of context"), not as a command you did not run. If you leave hunks out, say which on the slide or in a caption.
+- Numbers inside panes are not checked for sources, so the numbers check compares every excerpt and diff with the file, line by line.
+- In a kicker, wrap a path in `<span class="path">` or `<code>` so the kicker's capitals don't change it.
 
 ## Charts
 

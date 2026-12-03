@@ -17,6 +17,7 @@ The engine (`engine/deck.css`, `engine/deck.js`) owns the stage size (1280×720)
 | `--slide-bg`, `--slide-radius`, `--slide-pad` | The slide |
 | `--progress` | Progress bar and notes-panel rule |
 | `--chart-1` … `--chart-6`, `--chart-highlight` | Chart helpers and tallies |
+| `--mono`, `--math` | Code panes and equations (set them even if the style changes nothing else about them) |
 
 It also colours `.foot` and `.deck-sources`.
 
@@ -24,7 +25,7 @@ It also colours `.foot` and `.deck-sources`.
 
 **Type and layout**
 
-- `header` (inside a slide), with `.kicker` (links allowed), `h2`, `.lead`
+- `header` (inside a slide), with `.kicker` (links, `.path` and `code` allowed, kept in their own case), `h2`, `.lead`
 - `p`, `li`, `strong`, `a`, `code`, `.cmd`, `.muted`, `.footnote`, `.tag`, `.bigq`
 - `.grid` with `.g2`, `.g3`, `.g4`; `.grow`, `.stack`, `.center`, `.push`; `.slide.spread` (even vertical spacing; `.push` is inert inside it)
 
@@ -55,9 +56,14 @@ It also colours `.foot` and `.deck-sources`.
 
 - `.pair`
 - `.term` (+ `.bar` with `i` and `span`, `pre`, `.ok`, `.add`, `.del`, `.dim`, `.hl`)
+- `.term.code` and `.term.diff`, the panes `deck.py code` writes (+ `.bar .path`, `.ln`, `.gap`)
 - `.pane-paper` (+ `.bar`, `.page`)
 - `.shot` (+ `.bar`, `img`)
 - `.figure` (+ `img`, `figcaption`), `.cap`
+
+**Equations**
+
+- `math` (native MathML, inline or `display="block"`), `.eq` (+ `.eqn`)
 
 **Charts**
 

@@ -270,6 +270,14 @@
       for (let a = el; a && a !== sl.parentElement; a = a.parentElement) if (parseFloat(getComputedStyle(a).opacity) === 0) return false;
       return true;
     }
+    // A MathML subscript is part of a symbol's name (the 0 of tau_0, the 200 of M_200), not a quantity.
+    function isSubscript(el) {
+      let node = el.closest("mn");
+      if (!node) return false;
+      while (node.parentElement && node.parentElement.localName === "mrow") node = node.parentElement;   /* <msub><mi>M</mi><mrow><mn>200</mn></mrow></msub> */
+      const box = node.parentElement;
+      return !!box && (box.localName === "msub" || box.localName === "msubsup") && box.children[1] === node;
+    }
     const untraced = [];
     const tw = document.createTreeWalker(sl, NodeFilter.SHOW_TEXT);
     const BLOCK = "p, li, dt, dd, td, th, h1, h2, h3, h4, h5, h6, figure, figcaption, blockquote, div, section, header, footer, aside";
@@ -283,7 +291,8 @@
       const ctx = tail + " ";   /* a space, so text from two nodes never glues into one token */
       const text = maskNames(ctx + n.textContent, ctx.length);   /* this node masked once, seen with its (already masked) context */
       tail = text.slice(ctx.length).trimEnd().slice(-4);
-      if (p.closest("[data-nosource], code, pre, .term, .cmd")) continue;
+      if (p.closest("[data-nosource], code, pre, .term, .cmd, .eqn")) continue;
+      if (isSubscript(p)) continue;
       const traced = p.closest("[data-source]");
       if (traced && traced.dataset.source.trim()) continue;
       for (const m of text.matchAll(NUM)) if (m.index >= ctx.length) untraced.push(m[0]);

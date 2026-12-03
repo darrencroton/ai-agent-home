@@ -23,7 +23,7 @@ Build the gallery to see every component: `python3 scripts/deck.py gallery --sty
 
 - Headings use `--head` (Raleway 800, loaded from Google Fonts; offline it falls back to Helvetica Neue).
 - Body text uses `--body` (Helvetica Neue / Arial) at 21px; dense lists use 19px.
-- Code uses `--mono` (SF Mono / Menlo).
+- Code uses `--mono` (SF Mono / Menlo); equations use `--math` (STIX Two Math, which macOS includes).
 
 **Use the accent sparingly.** It marks the human's decisions, the rule being taught, and the one number that matters. If everything is orange, nothing is.
 
@@ -119,6 +119,17 @@ Close on the message:
 ```html
 <div class="banner push"><p><strong>The deck's message, said once more.</strong></p></div>
 ```
+
+An equation with its label, and a code pane (write panes with `deck.py code`, never by hand):
+
+```html
+<div class="card" data-source="Author et al. (2013), Section 4, eq. (8); Table 1">
+  <div class="eq"><math display="block"><mi>τ</mi><mo>=</mo><msub><mi>τ</mi><mn>0</mn></msub><mfrac><msub><mi>M</mi><mtext>ref</mtext></msub><mi>M</mi></mfrac></math><span class="eqn">eq. (8)</span></div>
+</div>
+<!-- paste the output of: deck.py code src/file.c --lines 70-82,99-106 --hl 73 --dim-comments --label "src/file.c @ 5569efd6" -->
+```
+
+Code and diffs are set at 15px (`.term.code`, `.term.diff`), smaller than body text: a full-width pane holds about 120 columns and 22 lines. Display equations are 30px; inline maths is 10% larger than the text around it, in STIX Two Math.
 
 `styles/gallery.html` shows every other component, with the class names written on the slides.
 
