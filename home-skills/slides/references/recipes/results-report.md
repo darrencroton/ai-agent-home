@@ -2,7 +2,7 @@
 
 The outcomes of a finished piece of work, such as a campaign, a project, an analysis or a migration, for someone who wasn't there for it: the user's collaborators, a committee, a group meeting, or the user, a week later. It is usually read alone or presented briefly, so each slide must make sense on its own, and sources are shown on the slide.
 
-The job is mostly **distillation**. Records of finished work, especially campaign dossiers, are long and densely traced. A 769-line findings file has to become about a dozen slides without losing a number's trace or overstating a result.
+The job is mostly **distillation**. Records of finished work are often long and densely traced. A findings file of several hundred lines has to become about a dozen slides without losing a number's trace or overstating a result.
 
 ## Establish
 
@@ -19,27 +19,25 @@ The job is mostly **distillation**. Records of finished work, especially campaig
 4. **How it was tested** (1–2 slides): the method in outline, and above all what makes the result trustworthy: declarations before measurement, held-out data, controls, independent audit, reproducibility.
 5. **Results** (one slide per main claim, or a claims table followed by the one or two claims that matter most): the claim as the title, the measured value against its declared threshold, a verdict pill, and the figure.
 6. **Not tested, set aside, open** (1 slide): what the evidence does not cover, what was dropped and why, and the known limits. This slide is required.
-7. **Cost and effort** (0–1 slide): time, compute, the size of the change, rounds of review, and the human attention spent. Show it when the reader cares how the work was done (as for agent-run campaigns).
+7. **Cost and effort** (0–1 slide): time, compute, the size of the change, rounds of review, and the human attention spent. Show it when the reader cares how the work was done (as for automated or agent-run work).
 8. **Decisions and next steps** (1 slide): what needs deciding, with a recommendation for each, and what follows.
 
-## Campaign dossiers (Mode C campaigns)
+## Records of the work
 
-A campaign directory (for example `~/Local/git-repos/campaigns/<name>/` on the Mac Studio) has a regular shape. Map it like this:
+Finished work usually leaves records of a few recurring kinds, whatever their names in a particular project. Find each kind that exists, and map it to the arc:
 
-| File | Use it for | Notes |
+| Kind of record | Often named | Use it for |
 |---|---|---|
-| `brief.md` | What was asked: questions, targets, budgets, what's protected | The owner's contract; quote its terms |
-| `findings.md` | The claims, verdicts, measured values, what was set aside, cost tables | The richest source; take sections from here, not paragraphs |
-| `ledger.md` | The claims table (claim, value, threshold, verdict) | Usually short: a ready-made results slide |
-| `signoff.md` | The status, what the owner decided, the one-paragraph summary | Its *What the campaign found* is the arc's step 2 in draft |
-| `retrospective.md` | Owner attention (a timeline), questions asked, stops, plan versions | The "how much did the human do" slide |
-| `decisions.md` | Key decisions (D1, D2, …) and why | Cite as `decisions.md, D18` |
-| `evidence.md` | Evidence entries (E1, E2, …) | Cite as `evidence.md, E36` |
-| `work.md` | Campaign map, nodes, budgets | Node counts, the timeline |
-| `figures/` | Result figures (PNG with PDF beside it) | Copy the PNG into `assets/` and keep its aspect ratio |
-| `validation/`, `nodes/` | Run reports, audit rounds, logs | Only for a specific number the slide needs |
+| The brief | `brief`, `spec`, `proposal`, the issue or ticket | What was asked: questions, targets, budgets, constraints. Quote its terms. |
+| Findings | `findings`, `results`, `report`, a paper draft | The claims, verdicts, measured values, what was set aside. The richest source: take sections, not paragraphs. |
+| A claims table | `ledger`, `summary`, a results table | Claim, value, threshold, verdict: a ready-made results slide. |
+| Sign-off | `signoff`, `acceptance`, a review approval | The status and what the owner decided. Its summary is the arc's step 2 in draft. |
+| A timeline | `retrospective`, `log`, `CHANGELOG`, commit history | Effort, the owner's attention, rounds of review: the cost slide. |
+| Decisions | `decisions`, ADRs | Key decisions and why. Cite by their own labels (`decisions.md, D18`). |
+| Evidence | `evidence`, lab notebook, run reports | Cite by entry (`evidence.md, E36`). Go to raw logs only for a specific number a slide needs. |
+| Figures | `figures/`, `plots/` | Copy the image into `assets/` and keep its aspect ratio. |
 
-Campaigns may still be running. Read only, with plain reads (`cat`, `ls`, `git log`), and never run their scripts, setup or launchers.
+The work may still be running, or its records may sit on another machine. Read only, with plain reads (`cat`, `ls`, `git log`), and never run its scripts, setup or launchers.
 
 ## Slide types (indigo components)
 
@@ -63,7 +61,7 @@ For the people who build and maintain the code, platform or tools the work used,
 - **Interfaces and units.** What the change reads and writes, the unit conversions, and any trap in how the platform labels things.
 - **The pipeline.** The chain from inputs to verdicts (`.flow`), with the controls on each instrument.
 - **How the work ran.** Roles, review gates and the timeline, from the records (an SVG timeline or a `.flow`).
-- **What the platform and tools made easy or hard,** quoted from the records (for a campaign, the `Platform:` and `Machinery:` entries in `evidence.md`), and the changes they argue for. Present those as the records' proposals, not as decisions.
+- **What the platform and tools made easy or hard,** quoted from the records (their notes on tooling friction, where they keep them), and the changes they argue for. Present those as the records' proposals, not as decisions.
 
 Expect 20 or more slides for a 30-minute session. Keep code walk-throughs on slides rather than live switches unless the user asks for a live demo.
 

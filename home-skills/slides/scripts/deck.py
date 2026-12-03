@@ -25,8 +25,8 @@ Subcommands
                                           long lines (prose sources such as LaTeX or Markdown)
   gallery --style S --out DIR             every component of a style on one deck, for review
 
-Screenshots go in <deck dir>/build/<deck name>/check/shots/ (overwritten each run, never deleted). Only the
-Python standard library and Google Chrome (or Chromium) are needed; set SLIDES_CHROME to the
+Screenshots go in <deck dir>/build/<deck name>/check/shots/ (overwritten each run, never deleted). Only
+Python 3.9 or later (standard library only) and Google Chrome (or Chromium) are needed; set SLIDES_CHROME to the
 browser binary if it is not found. Exit status: 0 success, 1 the deck failed a check or a step
 failed, 2 bad usage.
 """
@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import base64
 import concurrent.futures as cf
 import difflib
 import html
@@ -85,20 +86,6 @@ PRESETS = {
     },
 }
 
-TEXT_SUFFIXES = {
-    ".html",
-    ".htm",
-    ".css",
-    ".js",
-    ".mjs",
-    ".svg",
-    ".json",
-    ".txt",
-    ".md",
-    ".csv",
-    ".tsv",
-    ".xml",
-}
 LEAK_RES = [
     re.compile(
         r"(?<![\w.:/])(?:/Users|/home|/Volumes|/private|/var/folders|/tmp|/mnt|/root)/[^\s\"'<>)]*"
@@ -106,6 +93,23 @@ LEAK_RES = [
     re.compile(r"(?<![\w/])~/[^\s\"'<>)]+"),
     re.compile(r"\b[A-Za-z]:\\[^\s\"'<>]+"),
     re.compile(r"file://[^\s\"'<>)]+", re.I),
+]
+# For binary files (images, PDFs), whose compressed bytes match short patterns such as "~/" or
+# "C:\" by chance: only patterns long enough to mean a path (an absolute Unix path, a file URL,
+# or a drive path with at least one named folder). ASCII matching, since a byte such as 0xff
+# decodes to a letter ("ÿ") that would otherwise hide a path written right after it.
+_BIN_PATH = (
+    r"[^\x00-\x20\x7f-\xff\"'<>)]"  # a path ends at a control, space or non-ASCII byte
+)
+BINARY_LEAK_RES = [
+    re.compile(
+        r"(?<![\w.:/])(?:/Users|/home|/Volumes|/private|/var/folders|/tmp|/mnt|/root)/"
+        + _BIN_PATH
+        + "*",
+        re.ASCII,
+    ),
+    re.compile(r"file://" + _BIN_PATH + "+", re.I | re.ASCII),
+    re.compile(r"\b[A-Za-z]:\\[\w .-]{3,}\\" + _BIN_PATH + "*", re.ASCII),
 ]
 
 
@@ -126,12 +130,43 @@ def deck_arg(p: str) -> Path:
 
 def engine_css_block() -> str:
     a, b = MARK["engine-css"]
-    return f"{a}\n<style>\n{(ENGINE / 'deck.css').read_text()}</style>\n{b}"
+    return f"{a}\n<style>\n{(ENGINE / 'deck.css').read_text(encoding='utf-8')}</style>\n{b}"
 
 
 def engine_js_block() -> str:
     a, b = MARK["engine-js"]
-    return f"{a}\n<script>\n{(ENGINE / 'deck.js').read_text()}</script>\n{b}"
+    return f"{a}\n<script>\n{(ENGINE / 'deck.js').read_text(encoding='utf-8')}</script>\n{b}"
+
+
+STYLE_FILE_TYPES = {
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".ttf": "font/ttf",
+    ".otf": "font/otf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".svg": "image/svg+xml",
+}
+
+
+def inline_style_files(css: str, folder: Path) -> str:
+    """Replace each url() naming one of the style's own files (its fonts, say) with a data: URI,
+    so a deck carries everything it needs: no network, and no file from the skill folder."""
+
+    def data_uri(m: re.Match) -> str:
+        ref = next((g for g in m.groups() if g is not None), "")
+        if not ref or re.match(r"^(?:[a-z][a-z0-9+.-]*:|//|#)", ref, re.I):
+            return m.group(0)  # data:, a URL or an anchor: not a style file
+        f = (folder / ref).resolve()
+        kind = STYLE_FILE_TYPES.get(f.suffix.lower())
+        if folder.resolve() not in f.parents or not f.is_file() or not kind:
+            die(
+                f"style file {ref!r} in {folder.name}/style.css is missing or of an unknown type",
+                1,
+            )
+        return f'url("data:{kind};base64,{base64.b64encode(f.read_bytes()).decode()}")'
+
+    return URL_RE.sub(data_uri, css)
 
 
 def style_block(name: str) -> str:
@@ -139,7 +174,8 @@ def style_block(name: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name) or not css.is_file():
         die(f"no style named {name!r} (see: deck.py styles)", 2)
     a, b = MARK["style"]
-    return f'{a} name="{name}" -->\n<style>\n{css.read_text()}</style>\n{b}'
+    body = inline_style_files(css.read_text(encoding="utf-8"), css.parent)
+    return f'{a} name="{name}" -->\n<style>\n{body}</style>\n{b}'
 
 
 def replace_block(doc: str, key: str, new: str) -> str:
@@ -153,11 +189,90 @@ def replace_block(doc: str, key: str, new: str) -> str:
     return doc[:i] + new + doc[j + len(b) :]
 
 
+TAG_NAME = re.compile(r"<([A-Za-z][^\s/>]*)")
+# Elements whose contents are text, never markup or comments (plaintext runs to the end)
+TEXT_ELEMENTS = frozenset({"script", "style", "textarea", "title", "xmp", "plaintext"})
+COMMENT_END = re.compile(r"--!?>")
+
+
+def tag_end(text: str, i: int) -> int:
+    """The offset just past the ">" that ends the start tag at i, or len(text) if it never ends.
+    As in a browser, a quote opens a string only as an attribute value (after "=" and blanks), so
+    "<!--" inside a value is never a comment and a stray quote elsewhere is just a character."""
+    j, n = i + 1, len(text)
+    while j < n:
+        if text[j] == ">":
+            return j + 1
+        if text[j] == "=":
+            k = j + 1
+            while k < n and text[k] in " \t\n\r\f":
+                k += 1
+            if k < n and text[k] in "\"'":
+                close = text.find(text[k], k + 1)
+                if close < 0:
+                    return n
+                j = close + 1
+                continue
+        j += 1
+    return n
+
+
+def comment_spans(text: str) -> list[tuple[int, int]]:
+    """The (start, end) offsets of every HTML comment, found as a browser finds them: not inside
+    a tag or inside script, style or the other text-only elements, ended by "-->" or "--!>" (or
+    an abrupt "<!-->" / "<!--->"), and running to the end of the text if never closed. A scanner
+    rather than html.parser, whose comment rules differ between Python versions."""
+    spans: list[tuple[int, int]] = []
+    i, n = 0, len(text)
+    while True:
+        i = text.find("<", i)
+        if i < 0:
+            return spans
+        if text.startswith("<!--", i):
+            if text.startswith(">", i + 4):
+                end = i + 5
+            elif text.startswith("->", i + 4):
+                end = i + 6
+            else:
+                m = COMMENT_END.search(text, i + 4)
+                end = m.end() if m else n
+            spans.append((i, end))
+            i = end
+            continue
+        m = TAG_NAME.match(text, i)
+        if not m:
+            i += 1
+            continue
+        i = tag_end(text, i)
+        name = m.group(1).lower()
+        if (
+            name in TEXT_ELEMENTS and text[i - 2 : i] != "/>"
+        ):  # an SVG <title/> holds no text
+            close = re.compile(r"</" + name + r"[\s/>]", re.I).search(text, i)
+            i = close.start() if close and name != "plaintext" else n
+
+
+def strip_comments(text: str, keep=None) -> str:
+    """The text without its HTML comments; keep(comment) may spare some (the block markers)."""
+    out, last = [], 0
+    for a, b in comment_spans(text):
+        if keep and keep(text[a:b]):
+            continue
+        out.append(text[last:a])
+        last = b
+    out.append(text[last:])
+    return "".join(out)
+
+
+def is_marker(comment: str) -> bool:
+    return bool(re.match(r"<!--\s*/?slides:", comment))
+
+
 def strip_blocks(doc: str) -> str:
     """The deck's own markup: without the engine and style blocks or HTML comments."""
     for a, b in MARK.values():
         doc = re.sub(re.escape(a) + r".*?" + re.escape(b), "", doc, flags=re.S)
-    return re.sub(r"<!--.*?-->", "", doc, flags=re.S)
+    return strip_comments(doc)
 
 
 def read_config(doc: str) -> dict:
@@ -310,7 +425,7 @@ def asset_closure(deck: Path, doc: str, clean=None) -> tuple[list[str], list[str
                 files.append(rel)
                 suffix = Path(rel).suffix.lower()
                 if suffix in {".html", ".htm", ".css", ".svg"}:
-                    text = (root / rel).read_text(errors="replace")
+                    text = (root / rel).read_text(encoding="utf-8", errors="replace")
                     if clean and suffix in {".html", ".htm"}:
                         text = clean(
                             text
@@ -326,11 +441,41 @@ def asset_closure(deck: Path, doc: str, clean=None) -> tuple[list[str], list[str
     return files, problems
 
 
-def leaks(text: str) -> list[str]:
+def leaks(text: str, patterns: list[re.Pattern] = LEAK_RES) -> list[str]:
+    """The local paths (home folders, temp folders, drive paths, file URLs) found in text."""
     found: list[str] = []
-    for r in LEAK_RES:
+    for r in patterns:
         found += r.findall(text)
     return sorted(set(found))
+
+
+TEXT_SUFFIXES = {
+    ".html",
+    ".htm",
+    ".css",
+    ".js",
+    ".svg",
+    ".json",
+    ".txt",
+    ".md",
+    ".csv",
+    ".tsv",
+    ".xml",
+}
+
+
+def file_leaks(f: Path) -> list[str]:
+    """Local paths in a file: all patterns for text (UTF-8, or a known text type in any encoding),
+    the long ones for binary files."""
+    data = f.read_bytes()
+    try:
+        return leaks(data.decode("utf-8"))
+    except UnicodeDecodeError:
+        if f.suffix.lower() in TEXT_SUFFIXES:
+            return leaks(data.decode("utf-8", errors="replace"))
+        return leaks(
+            data.decode("latin-1"), BINARY_LEAK_RES
+        )  # latin-1 keeps every byte
 
 
 # ---------------------------------------------------------------- new
@@ -459,10 +604,18 @@ def cmd_new(a: argparse.Namespace) -> None:
     )
     doc = build_doc(a.title, a.lang, a.style, cfg, slides, DEFAULT_CHARTS)
     (out_dir / "assets").mkdir(parents=True, exist_ok=True)
-    deck.write_text(doc)
+    deck.write_text(doc, encoding="utf-8")
     gi = out_dir / ".gitignore"
+    note = "# deck.py working files (screenshots, PDF pages)\nbuild/\n"
     if not gi.exists():
-        gi.write_text("# deck.py working files (screenshots, PDF pages)\nbuild/\n")
+        gi.write_text(note, encoding="utf-8")
+    else:
+        old = gi.read_text(encoding="utf-8", errors="replace")
+        if not re.search(r"^/?build/?\s*$", old, re.M):
+            gi.write_text(
+                old + ("" if old.endswith("\n") or not old else "\n") + note,
+                encoding="utf-8",
+            )
     print(
         f"created {deck}\n  style {a.style}, preset {a.preset}: {json.dumps(cfg, ensure_ascii=False)}\n"
         f"  put figures and screenshots in {out_dir / 'assets'}"
@@ -472,7 +625,7 @@ def cmd_new(a: argparse.Namespace) -> None:
 def cmd_styles(_a: argparse.Namespace) -> None:
     for d in sorted(p for p in STYLES.iterdir() if (p / "style.css").is_file()):
         first = ""
-        for line in (d / "style.css").read_text().splitlines():
+        for line in (d / "style.css").read_text(encoding="utf-8").splitlines():
             m = re.match(r"/\*\s*Style:\s*(.*)", line)
             if m:
                 first = m.group(1).strip().rstrip("*/").strip()
@@ -482,7 +635,10 @@ def cmd_styles(_a: argparse.Namespace) -> None:
 
 def cmd_restyle(a: argparse.Namespace) -> None:
     deck = deck_arg(a.deck)
-    deck.write_text(replace_block(deck.read_text(), "style", style_block(a.style)))
+    deck.write_text(
+        replace_block(deck.read_text(encoding="utf-8"), "style", style_block(a.style)),
+        encoding="utf-8",
+    )
     print(
         f"{deck}: style is now {a.style}. Run check: components a style lacks render unstyled."
     )
@@ -490,8 +646,12 @@ def cmd_restyle(a: argparse.Namespace) -> None:
 
 def cmd_update_engine(a: argparse.Namespace) -> None:
     deck = deck_arg(a.deck)
-    doc = replace_block(deck.read_text(), "engine-css", engine_css_block())
-    deck.write_text(replace_block(doc, "engine-js", engine_js_block()))
+    doc = replace_block(
+        deck.read_text(encoding="utf-8"), "engine-css", engine_css_block()
+    )
+    deck.write_text(
+        replace_block(doc, "engine-js", engine_js_block()), encoding="utf-8"
+    )
     print(f"{deck}: engine updated")
 
 
@@ -512,12 +672,30 @@ def tmp_root() -> Path:
 def chrome_path() -> str:
     env = os.environ.get("SLIDES_CHROME")
     cands = [env] if env else []
-    cands += [
+    cands += [  # macOS, then Windows, then whatever is on PATH (Linux and others)
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
-        shutil.which("google-chrome") or "",
-        shutil.which("chromium") or "",
-        shutil.which("chromium-browser") or "",
+    ]
+    for var in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        if os.environ.get(var):
+            cands.append(
+                str(
+                    Path(os.environ[var])
+                    / "Google"
+                    / "Chrome"
+                    / "Application"
+                    / "chrome.exe"
+                )
+            )
+    cands += [
+        shutil.which(name) or ""
+        for name in (
+            "google-chrome",
+            "google-chrome-stable",
+            "chromium",
+            "chromium-browser",
+            "chrome",
+        )
     ]
     for c in cands:
         if c and Path(c).exists():
@@ -550,7 +728,15 @@ def chrome(
     # A file left by an earlier run keeps its mtime, so it can't pass for this call's output
     before = out.stat().st_mtime_ns if out and out.exists() else None
     for _attempt in range(2):
-        p = subprocess.run(base + args, capture_output=True, text=True, timeout=timeout)
+        # Chrome writes UTF-8 whatever the locale (Windows defaults to a code page)
+        p = subprocess.run(
+            base + args,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
         if p.returncode == 0:
             return p
         if out and out.is_file():
@@ -568,13 +754,21 @@ def capture_copy(
 ) -> Path:
     """A private copy of the deck (in the temp dir) that still finds its assets through <base>,
     with the engine chrome hidden and transitions off; optionally with the layout checker."""
-    doc = deck.read_text()
+    doc = deck.read_text(encoding="utf-8")
     base = f'<base href="{deck.parent.resolve().as_uri()}/">'
     hide = "<style>#deck-help, #deck-progress, #deck-notes { display: none !important; } .frag { transition: none !important; }</style>"
-    doc = re.sub(r"<head>", lambda _m: "<head>\n" + base, doc, count=1)
-    doc = doc.replace("</head>", hide + "\n</head>", 1)
+    # First in <head>, so an exception in any of the deck's scripts is caught and reported by check
+    catch = (
+        "<script>window.__DECK_ERRORS__ = []; window.addEventListener('error', function (e) { "
+        "window.__DECK_ERRORS__.push((e.message || 'error') + (e.lineno ? ' (line ' + e.lineno + ')' : '')); }); "
+        "window.addEventListener('unhandledrejection', function (e) { "
+        "window.__DECK_ERRORS__.push('unhandled rejection: ' + e.reason); });</script>"
+    )
+    # No added newlines, so a script error's line number is the deck's own line number
+    doc = re.sub(r"<head>", lambda _m: "<head>" + base + catch, doc, count=1)
+    doc = doc.replace("</head>", hide + "</head>", 1)
     if inject_check:
-        js = (ENGINE / "check.js").read_text()
+        js = (ENGINE / "check.js").read_text(encoding="utf-8")
         t = json.dumps(thresholds or {})
         doc = doc.replace(
             "</body>",
@@ -586,7 +780,7 @@ def capture_copy(
     )
     os.close(fd)
     out = Path(name)
-    out.write_text(doc)
+    out.write_text(doc, encoding="utf-8")
     return out
 
 
@@ -645,7 +839,9 @@ def screenshots(
     with cf.ThreadPoolExecutor(max_workers=4) as ex:
         files = list(ex.map(shot, states))
     # Files are overwritten, never deleted: INDEX.txt names this run's set (a removed slide's old file may remain)
-    (outdir / "INDEX.txt").write_text("".join(f"{f.name}\n" for f in files))
+    (outdir / "INDEX.txt").write_text(
+        "".join(f"{f.name}\n" for f in files), encoding="utf-8"
+    )
     return files
 
 
@@ -659,7 +855,9 @@ def work_dir(deck: Path, given: str | None, sub: str) -> Path:
 
 def states_of(res: dict, every_step: bool) -> list[tuple[int, int, bool]]:
     out = []
-    for s, st in zip(res["slides"], res["steps"], strict=True):
+    if len(res["slides"]) != len(res["steps"]):
+        die("the checker's result is inconsistent (slides and steps differ in number)")
+    for s, st in zip(res["slides"], res["steps"]):  # noqa: B905 (strict= needs 3.10; checked above)
         rng = range(st["steps"] + 1) if every_step else [st["steps"]]
         out += [(s["n"], k, st["iframe"]) for k in rng]
     return out
@@ -671,7 +869,7 @@ def states_of(res: dict, every_step: bool) -> list[tuple[int, int, bool]]:
 def cmd_check(a: argparse.Namespace) -> None:
     deck = deck_arg(a.deck)
     work = work_dir(deck, a.work, "check")
-    doc = deck.read_text()
+    doc = deck.read_text(encoding="utf-8")
     _files, problems = asset_closure(deck, doc)
     th = {
         k: v
@@ -690,6 +888,9 @@ def cmd_check(a: argparse.Namespace) -> None:
         sys.exit(1)
     counts = {"error": len(problems), "warn": 0, "info": 0}
     lines = [f"  ERROR asset: {p}" for p in problems]
+    for f in res.get("deck", []):
+        counts[f["sev"]] += 1
+        lines.append(f"  {f['sev'].upper():5s} deck {f['code']}: {f['msg']}")
     for s in res["slides"]:
         for f in s["findings"]:
             counts[f["sev"]] += 1
@@ -698,7 +899,7 @@ def cmd_check(a: argparse.Namespace) -> None:
                     f"  {f['sev'].upper():5s} slide {s['n']:>2} [{s['title']}] {f['code']}: {f['msg']}"
                 )
     res["assets"] = problems
-    (work / "report.json").write_text(json.dumps(res, indent=2))
+    (work / "report.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
     total_states = sum(s["steps"] + 1 for s in res["slides"])
     print(
         f"{deck.name}: {len(res['slides'])} slides, {total_states} reveal states; "
@@ -733,7 +934,7 @@ def cmd_pdf(a: argparse.Namespace) -> None:
             "--out must be a .pdf file path (not the deck, not a folder); an existing PDF there is replaced",
             2,
         )
-    _files, problems = asset_closure(deck, deck.read_text())
+    _files, problems = asset_closure(deck, deck.read_text(encoding="utf-8"))
     if problems:
         die("missing or outside assets (run check): " + "; ".join(problems))
     res = inspect(deck, {})
@@ -742,7 +943,7 @@ def cmd_pdf(a: argparse.Namespace) -> None:
         for s in res["slides"]
         for f in s["findings"]
         if f["sev"] == "error"
-    ]
+    ] + [f"deck: {f['msg']}" for f in res.get("deck", []) if f["sev"] == "error"]
     if errors and not a.force:
         die(
             "the deck has layout errors (run check, or pass --force):\n  "
@@ -779,7 +980,8 @@ def cmd_pdf(a: argparse.Namespace) -> None:
     book.write_text(
         '<!doctype html><html><head><meta charset="utf-8"><style>@page { size: 1280px 720px; margin: 0; } '
         "html, body { margin: 0; } img { display: block; width: 1280px; height: 720px; break-after: page; } "
-        f"img:last-child {{ break-after: auto; }}</style></head><body>\n{body}\n</body></html>"
+        f"img:last-child {{ break-after: auto; }}</style></head><body>\n{body}\n</body></html>",
+        encoding="utf-8",
     )
     tmp_pdf = tmp_root() / "out.pdf"
     chrome(
@@ -1149,7 +1351,7 @@ def sanitize(doc: str, keep_sources: bool) -> tuple[str, int, int, int]:
             "speaker notes remain after stripping (unusual markup?); fix the deck's aside.notes and retry"
         )
     # HTML comments other than the block markers can hold working notes
-    doc = re.sub(r"<!--(?!\s*/?slides:).*?-->", "", doc, flags=re.S)
+    doc = strip_comments(doc, keep=is_marker)
     cfg = read_config(doc)
     cfg["notes"] = False
     n_src = unsure = 0
@@ -1181,6 +1383,26 @@ def notes_left(text: str) -> int:
     return f.found
 
 
+class _CommentFinder(HTMLParser):
+    """Counts the comments html.parser finds, other than the block markers: a second, independent
+    reading of the staged copy, so a comment the scanner missed stops the copy instead of shipping."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.found = 0
+
+    def handle_comment(self, data):
+        if not is_marker(f"<!--{data}-->"):
+            self.found += 1
+
+
+def comments_left(text: str) -> int:
+    f = _CommentFinder()
+    f.feed(text)
+    f.close()
+    return f.found
+
+
 def cmd_public(a: argparse.Namespace) -> None:
     deck = deck_arg(a.deck)
     out_dir = Path(a.out).expanduser()
@@ -1196,13 +1418,15 @@ def cmd_public(a: argparse.Namespace) -> None:
             f"{out_dir} is not empty; give a new or empty folder (nothing is overwritten or deleted)",
             2,
         )
-    doc, n_notes, n_src, unsure = sanitize(deck.read_text(), a.keep_sources)
+    doc, n_notes, n_src, unsure = sanitize(
+        deck.read_text(encoding="utf-8"), a.keep_sources
+    )
     kept: list[str] = [f"{unsure} script(s) in the deck"] if unsure else []
 
     def clean(text: str, rel: str | None = None) -> str:
         """An embedded page is published too: no comments, notes or (unless kept) source annotations.
         rel is given when staging, so each page left with src: comments is reported once."""
-        text = strip_notes(re.sub(r"<!--.*?-->", "", text, flags=re.S))[0]
+        text = strip_notes(strip_comments(text))[0]
         if not a.keep_sources:
             text = strip_source_attrs(text)[0]
             text, k = strip_src_comments(text)
@@ -1215,25 +1439,35 @@ def cmd_public(a: argparse.Namespace) -> None:
         die("cannot stage the assets: " + "; ".join(problems))
     stage = tmp_root() / "public"
     stage.mkdir()
-    (stage / "index.html").write_text(doc)
+    (stage / "index.html").write_text(doc, encoding="utf-8")
     for rel in files:
         dst = stage / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         if Path(rel).suffix.lower() in {".html", ".htm"}:
-            dst.write_text(clean((deck.parent / rel).read_text(errors="replace"), rel))
+            dst.write_text(
+                clean(
+                    (deck.parent / rel).read_text(encoding="utf-8", errors="replace"),
+                    rel,
+                ),
+                encoding="utf-8",
+            )
         else:
             shutil.copyfile(deck.parent / rel, dst)
-    # Validate exactly what would be published
-    found, notes = [], 0
+    # Validate exactly what would be published: every file, since PDF and image metadata can hold
+    # local paths too
+    found, notes, comments = [], 0, 0
     for f in sorted(stage.rglob("*")):
-        if f.is_file() and f.suffix.lower() in TEXT_SUFFIXES:
-            text = f.read_text(errors="replace")
-            found += [f"{p}   (in {f.relative_to(stage)})" for p in leaks(text)]
-            if f.suffix.lower() in {".html", ".htm"}:
-                notes += notes_left(text)
-    if notes:
+        if not f.is_file():
+            continue
+        found += [f"{p}   (in {f.relative_to(stage)})" for p in file_leaks(f)]
+        if f.suffix.lower() in {".html", ".htm"}:
+            text = f.read_text(encoding="utf-8", errors="replace")
+            notes += notes_left(text)
+            comments += comments_left(text)
+    if notes or comments:
         die(
-            f"{notes} speaker-notes blocks remain in the staged copy (unusual markup?); nothing was written"
+            f"{notes} speaker-notes blocks and {comments} HTML comments remain in the staged copy "
+            "(unusual markup?); nothing was written"
         )
     if found and not a.allow_paths:
         print(
@@ -1343,7 +1577,7 @@ class _Facts(HTMLParser):
 
 
 def cmd_facts(a: argparse.Namespace) -> None:
-    doc = deck_arg(a.deck).read_text()
+    doc = deck_arg(a.deck).read_text(encoding="utf-8")
     body = doc[doc.find("<body") :]
     p = _Facts()
     p.feed(re.sub(r"<script.*?</script>", "", body, flags=re.S))
@@ -1570,7 +1804,7 @@ def cmd_code(a: argparse.Namespace) -> None:
 
 # ---------------------------------------------------------------- gallery
 
-GALLERY_EMBED = """<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Embedded page</title>
+GALLERY_EMBED = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Embedded page</title>
 <style>html,body{margin:0;height:100%;font:22px/1.5 Helvetica,Arial,sans-serif;background:#f7f8ff;color:#33313b}
 main{height:100%;display:grid;place-items:center;text-align:center}b{color:#5458c9}</style></head>
 <body><main><div><p><b>An embedded page</b>, loaded when its slide is reached.</p><p>Arrow keys pressed here are forwarded to the deck.</p></div></main>
@@ -1588,7 +1822,7 @@ document.addEventListener("keydown", function (e) {
 def cmd_gallery(a: argparse.Namespace) -> None:
     out_dir = Path(a.out).expanduser().resolve()
     (out_dir / "assets").mkdir(parents=True, exist_ok=True)
-    src = (STYLES / "gallery.html").read_text()
+    src = (STYLES / "gallery.html").read_text(encoding="utf-8")
     blocks = {}
     for key in ("data", "charts"):
         m = re.search(rf"<!-- gallery:{key}\n(.*?)\n-->", src, re.S)
@@ -1599,15 +1833,18 @@ def cmd_gallery(a: argparse.Namespace) -> None:
     f.write_text(
         build_doc(
             f"Style gallery: {a.style}",
-            "en-GB",
+            "en",
             a.style,
             cfg,
             src,
             blocks["charts"] or DEFAULT_CHARTS,
             blocks["data"],
-        )
+        ),
+        encoding="utf-8",
     )
-    (out_dir / "assets" / "gallery-embed.html").write_text(GALLERY_EMBED)
+    (out_dir / "assets" / "gallery-embed.html").write_text(
+        GALLERY_EMBED, encoding="utf-8"
+    )
     print(f"wrote {f}")
 
 
@@ -1635,7 +1872,11 @@ def main() -> None:
     )
     p.add_argument("--speaker", default="")
     p.add_argument("--affiliation", default="")
-    p.add_argument("--lang", default="en-GB")
+    p.add_argument(
+        "--lang",
+        default="en",
+        help="the language tag for the user's spelling, e.g. en-GB, en-US, de (default en)",
+    )
     p.add_argument("--name", help="file name without .html (default: from the title)")
     p.set_defaults(fn=cmd_new)
 
@@ -1776,6 +2017,9 @@ def main() -> None:
     p.set_defaults(fn=cmd_gallery)
 
     a = ap.parse_args()
+    for stream in (sys.stdout, sys.stderr):  # panes and messages hold non-ASCII (→ ⋮ −)
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         a.fn(a)
     except subprocess.TimeoutExpired as e:

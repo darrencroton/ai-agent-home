@@ -35,14 +35,21 @@
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
   }
-  function svgOf(target) { return typeof target === "string" ? document.getElementById(target) : target; }
+  /* The chart's <svg>, or null after recording a problem (a mistyped id must not stop the other charts) */
+  function svgOf(target, chart) {
+    const svg = typeof target === "string" ? document.getElementById(target) : target;
+    if (svg instanceof SVGSVGElement) return svg;
+    problems.push({ id: null, msg: `${chart}: no <svg> element with id "${target}"; chart not drawn` });
+    console.warn(`${chart}: no <svg> with id "${target}"`);
+    return null;
+  }
 
   /* ---------- Charts (colours come from the style's --chart-* variables) ---------- */
   const palette = () => [1, 2, 3, 4, 5, 6].map((i) => cssVar(`--chart-${i}`, ["#5458c9", "#7b7fe6", "#b9bcf2", "#fdba8c", "#ea580c", "#45427a"][i - 1]));
   /* Chart data problems: logged, and kept in Deck.problems so deck.py check reports them as errors. */
   const problems = [];
   function problem(svg, msg) {
-    problems.push({ id: svg && svg.id, msg });
+    problems.push({ id: svg.id, msg });
     console.warn(msg);
   }
   const isCount = (v) => typeof v === "number" && isFinite(v) && v >= 0;
@@ -65,8 +72,9 @@
   /* Horizontal bars. rows: [[label, value], ...]. opts.total adds "of N" to tooltips;
      opts.highlight is the index drawn in --chart-highlight (default 0; null for none). */
   function hbar(target, rows, opts = {}) {
-    const svg = svgOf(target);
-    if (!Array.isArray(rows) || !rows.every((d) => Array.isArray(d) && isCount(d[1]))) { problem(svg, `hbar ${svg && svg.id}: rows must be [label, number >= 0] pairs; chart not drawn`); return; }
+    const svg = svgOf(target, "hbar");
+    if (!svg) return;
+    if (!Array.isArray(rows) || !rows.every((d) => Array.isArray(d) && isCount(d[1]))) { problem(svg, `hbar ${svg.id}: rows must be [label, number >= 0] pairs; chart not drawn`); return; }
     const labelW = opts.labelWidth ?? 270, barMax = opts.barMax ?? 200, rowH = opts.rowHeight ?? 32, top = 6;
     const hi = opts.highlight === undefined ? 0 : opts.highlight;
     const base = opts.color || cssVar("--chart-2", "#7b7fe6");
@@ -86,8 +94,9 @@
 
   /* Vertical histogram of counts. opts.labels are the x tick labels (default 1..n). */
   function hist(target, counts, opts = {}) {
-    const svg = svgOf(target);
-    if (!Array.isArray(counts) || !counts.every(isCount)) { problem(svg, `hist ${svg && svg.id}: counts must be finite numbers >= 0 (not strings); chart not drawn`); return; }
+    const svg = svgOf(target, "hist");
+    if (!svg) return;
+    if (!Array.isArray(counts) || !counts.every(isCount)) { problem(svg, `hist ${svg.id}: counts must be finite numbers >= 0 (not strings); chart not drawn`); return; }
     const left = 20, bottom = opts.title ? 250 : 200, h = 170, bw = opts.barWidth ?? 58, gap = opts.gap ?? 14;
     const color = opts.color || cssVar("--chart-1", "#5458c9");
     const labels = opts.labels || counts.map((_, i) => String(i + 1));
@@ -109,8 +118,9 @@
 
   /* 100% stacked bars. rows: [[label, [counts...]], ...]; keys name each segment. */
   function stacked(target, rows, keys, opts = {}) {
-    const svg = svgOf(target);
-    if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) { problem(svg, `stacked ${svg && svg.id}: keys must be an array of strings; chart not drawn`); return; }
+    const svg = svgOf(target, "stacked");
+    if (!svg) return;
+    if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) { problem(svg, `stacked ${svg.id}: keys must be an array of strings; chart not drawn`); return; }
     const labelW = opts.labelWidth ?? 210, barW = opts.barWidth ?? 530, rowH = opts.rowHeight ?? 76, barH = opts.barHeight ?? 46;
     const colors = colorsFor(keys.length, opts.colors, `stacked ${svg.id}`);
     if (!Array.isArray(rows) || !rows.every((r) => Array.isArray(r) && Array.isArray(r[1]))) {
@@ -323,6 +333,12 @@
     svg: svgEl
   };
 
-  const m = (location.hash || "").match(/^#(\d+)(?:\.(\d+))?$/);
-  goto(m ? parseInt(m[1], 10) - 1 : 0, m && m[2] ? parseInt(m[2], 10) : 0);
+  /* #5 or #5.2 in the address opens that slide and step, on load and whenever the address changes */
+  function fromHash() {
+    const m = (location.hash || "").match(/^#(\d+)(?:\.(\d+))?$/);
+    if (m) goto(parseInt(m[1], 10) - 1, m[2] ? parseInt(m[2], 10) : 0);
+    return !!m;
+  }
+  window.addEventListener("hashchange", fromHash);
+  if (!fromHash()) goto(0, 0);
 })();

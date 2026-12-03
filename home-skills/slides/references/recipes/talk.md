@@ -2,7 +2,7 @@
 
 A deck someone presents live: a workshop talk, seminar, conference talk, lecture or keynote. The differences between these are mostly **length**, **audience** and **what happens next** (an exercise, questions, a discussion), so establish those three and adapt the arc below. If the request suggests something else (a talk that is also a report, or a panel opener), propose a hybrid and name it.
 
-The worked example is the OzGrav 2026 talk (see `profile.md` → *Past decks*). It was 30 minutes designed for 20: a survey of the room, two parts on the speaker's own practice, and a part that hands off into a hands-on exercise.
+A typical shape: a 30-minute slot designed for 20 minutes, opening on data about the room, two or three parts that build the argument, and a hand-off into whatever follows.
 
 ## Establish
 
@@ -18,7 +18,7 @@ A dependable shape; change it when the material asks for something else.
 
 1. **Title** (1 slide): the message as the title or tagline, the event, the format (chips: length, what follows), the speaker.
 2. **Hook** (1–4 slides): the audience's own data, a striking result, or a question. End the hook on *the question this talk answers*, and signpost the parts.
-3. **Lead-in** (0–1 slide): one concrete example that shows the problem. If the talk has a rule or idea worth calling back later, introduce it here. That is optional, a technique the OzGrav talk used, not a requirement.
+3. **Lead-in** (0–1 slide): one concrete example that shows the problem. If the talk has a rule or idea worth calling back later, introduce it here. That is optional, not a requirement.
 4. **Parts** (2–4 parts, each with a divider): each part makes one move in the argument. Build up in levels (simple to ambitious), and end each part on something concrete from the material: an example, a result, a demonstration, with its numbers when the material has them.
 5. **Pattern** (0–1 slide): what the parts have in common, which is the message seen from above.
 6. **Hand-off** (1–3 slides): what the audience does next, concretely. In a workshop that means what they'll practise, what they'll build, and a "Start here" slide. Elsewhere it is the takeaway, the open question, or the ask.

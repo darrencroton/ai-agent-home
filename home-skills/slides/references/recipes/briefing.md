@@ -6,7 +6,7 @@ A short deck that tells the user where a piece of work stands: a long-running im
 
 - **Which work, and since when.** "Where things stand" versus "what changed since the last briefing" (link to that deck if there was one).
 - **What the user must decide.** That sets the last slide, and it is the reason the briefing exists.
-- **Where it will be read.** On a phone, keep text to the larger sizes and the tables narrow. A private claude.ai link is one way to reach the phone, but only with the user's go-ahead.
+- **Where it will be read.** On a phone, keep text to the larger sizes and the tables narrow. A private share link reaches a phone, if the user has a way to host one, and only with their go-ahead.
 
 ## Arc (5–8 slides)
 

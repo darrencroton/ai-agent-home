@@ -1,37 +1,26 @@
-# Profile
+# Presenter profile
 
-Who the decks are for and by. Update this file when the user states a lasting preference; per-deck choices belong in that deck's storyboard.
+What to know about the presenter before building, and where to find it. This skill folder is shared and holds no one's details: each deck's answers live in its own `storyboard.md` (*Agreed preferences*).
 
-## Identity
+## What to establish
 
-- **Name:** Darren Croton
-- **Affiliation (title slide):** Centre for Astrophysics and Supercomputing, Swinburne University of Technology (two lines: the Centre, then the University)
-- **Footer (short form):** "Darren Croton, Swinburne University" on the left, the slide number on the right, no total
-- **GitHub account:** `darrencroton` (the OzGrav talk is published there through GitHub Pages)
+| Item | Used for | If unknown |
+|---|---|---|
+| Name | Title slide (`--speaker`), footer | Ask. Never take it from the sources: the author of a paper or the owner of a repository is not necessarily the presenter. |
+| Affiliation | Title slide (`--affiliation`, one or two lines), footer | Ask, or leave it off if the user prefers. |
+| Footer text | `--footer` (short form, such as "Name, Institution") | Propose one from the name and affiliation. |
+| Spelling and language | `--lang` (such as `en-GB` or `en-US`) and every word written | Infer from the user's own writing; mention the choice in step 2. |
+| Vocabulary | Terms the user prefers or avoids for their own work | Use the user's terms as they appear in the request and sources. |
+| Reviewers | Who does the independent storyline review and numbers check, with which model and effort | Ask in step 2, offering what the harness actually has. |
+| Branding | A logo or institutional template | Ask only when the occasion suggests one (see `rules.md`). |
 
-## Language
+## Where to look, in order
 
-- British English: `lang="en-GB"`, with spellings such as *organise*, *colour*, *centre*, *practise* (verb).
-- Say "provider", not "company", for the organisations that make AI models.
-- Plain, concrete sentences. No hype.
+1. The request itself, and earlier messages in the conversation.
+2. The user's standing instructions or memory, in whatever form the harness keeps them.
+3. Earlier decks the user points to (their storyboards record the choices).
+4. Ask, in the single set-up message of step 2, with a proposed default for each item.
 
-## Standing preferences (from past decks)
+## Keeping preferences between decks
 
-These have held across decks. Apply them unless the user says otherwise for a particular deck.
-
-- The title slide makes the speaker's name prominent and in a contrasting colour, with the affiliation beneath it, and the group is centred vertically.
-- No more than three reveal steps on a slide; fewer is better. Reveals are easy to forget to click while talking.
-- No unintended empty space. This is the most common piece of feedback on drafts: check every slide.
-- Mark live switches with a short label ("Live: terminal"), without "(optional)": the running sheet says what is optional.
-- Browser screenshots are shaped like real browser windows.
-- When two slides overlap, offer to merge them, and show both versions if asked.
-- Link the user's public repositories where a slide is about them (in the kicker, as `github.com/darrencroton/<repo>`).
-- Numbers get checked independently every time. A single arithmetic slip undermines a talk about doing careful work.
-- Keep a running sheet beside a talk: arc, timing, switches, what to prepare, and a late-running cut.
-- Build the PDF and public copy at the end, not after every change.
-- For an independent storyline review, the reviewer of choice is a fresh-context Fable subagent (read-only); for a second opinion or a fix too big to make inline, an Opus subagent at high effort. Not Codex. Offer that, and don't take a model name from the material being presented.
-
-## Past decks
-
-- **OzGrav Annual Retreat 2026** (3 December 2026), "Agents do the work. You stay in charge.": a 30-minute talk designed for 20 minutes, 20 slides, in the indigo style. Public: <https://github.com/darrencroton/ozgrav-2026-ai-talk>. The master copy, with notes, and its running sheet are in `~/Desktop/Holding Pen/ai-session-cdm-ozgrav/ozgrav/` (`ozgrav-talk.html`, `ozgrav-talk-running-sheet.md`).
-- **CDM retreat 2026**, the Explorer exercise introduction: an earlier 7-slide deck with the same engine, at `~/Local/git-repos/agentic-physics-workshop/archive/slides/explorer-intro.html`.
+When the user states a lasting preference ("always British spelling", "no more than two reveals", "use this reviewer"), apply it to this deck. If they want it to persist, suggest that they add it to their own standing instructions. Don't write it into this skill's folder.

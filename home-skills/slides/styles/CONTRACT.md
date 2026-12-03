@@ -83,8 +83,8 @@ It also colours `.foot` and `.deck-sources`.
 3. Build and check the gallery. `styles/gallery.html` exercises every component above:
 
    ```bash
-   python3 scripts/deck.py gallery --style <name> --out /tmp/gallery-<name>
-   python3 scripts/deck.py check /tmp/gallery-<name>/gallery-<name>.html --shots all
+   python3 scripts/deck.py gallery --style <name> --out <scratch folder>/gallery-<name>
+   python3 scripts/deck.py check <scratch folder>/gallery-<name>/gallery-<name>.html --shots all
    ```
 
    It must have no errors. Look at every screenshot, comparing with indigo's gallery where helpful.

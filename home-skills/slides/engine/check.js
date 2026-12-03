@@ -2,14 +2,15 @@
    never shipped in a deck. Walks every slide with all reveals shown, measures it, and writes
    the findings as JSON into <script id="deck-check-result"> for deck.py to read from the DOM.
 
-   Severity: "error" (broken: overflow, clipped content, failed image), "warn" (likely to look
+   Severity: "error" (broken: overflow, clipped content, failed image, a script error), "warn" (likely to look
    wrong or break a rule: gaps, off-centre, ragged columns, reveal count, small text,
    untraced numbers when the deck asks for sources), "info" (for the agent to look at). */
 (async function () {
   "use strict";
   const T = Object.assign({ gap: 70, band: 100, center: 60, ragged: 120, minFont: 12, maxReveals: null, footZone: 40 }, window.__DECK_CHECK__ || {});
   const D = window.Deck;
-  const result = { ok: true, slides: [], steps: [], errors: [] };
+  /* deck: findings that belong to no one slide (script errors, chart calls on a missing svg, fonts) */
+  const result = { ok: true, slides: [], steps: [], errors: [], deck: [] };
 
   function finish() {
     const s = document.createElement("script");
@@ -177,6 +178,18 @@
       const fs = parseFloat(getComputedStyle(el).fontSize);
       if (fs < T.minFont) small.set(desc(el), fs);
     });
+    /* SVG text is drawn at its font size times the svg's scale (viewBox to rendered size) */
+    sl.querySelectorAll("svg").forEach((svg) => {
+      const vb = svg.viewBox && svg.viewBox.baseVal;
+      if (svg.closest(SKIP) || hidden(svg) || !vb || !vb.width || !vb.height) return;
+      const r = svg.getBoundingClientRect();
+      const k = Math.min(r.width / vb.width, r.height / vb.height) / scale;
+      svg.querySelectorAll("text").forEach((t) => {
+        if (!t.textContent.trim() || hidden(t)) return;
+        const fs = Math.round(parseFloat(getComputedStyle(t).fontSize) * k * 10) / 10;
+        if (fs < T.minFont) small.set(`SVG text "${t.textContent.trim().slice(0, 30)}" in ${desc(svg)}`, fs);
+      });
+    });
     small.forEach((fs, d) => add("warn", "small-text", `${d} is ${fs}px (minimum ${T.minFont}px).`));
 
     /* Empty space and balance */
@@ -238,7 +251,7 @@
     sl.querySelectorAll("[data-source]").forEach((e) => { if (!e.dataset.source.trim()) add("warn", "empty-source", `${desc(e)} has an empty data-source.`); });
 
     /* Numbers on the slide with no data-source (the trace-or-gap rule for decks) */
-    /* Identifiers are names, not claims: letters glued to digits (SAGE26, v1.6, r01, α2), and a hyphenated
+    /* Identifiers are names, not claims: letters glued to digits (ABC26, v1.6, r01, α2), and a hyphenated
        name whose letters include a capital (F-20, COVID-19), unless it follows a number, where it is a range
        ("10 MB-20 MB", "10 km-20 km"). When unsure, count the number: a needless warning costs an
        annotation, a missed one costs a wrong slide. The previous text node's tail gives the context, so a
@@ -248,7 +261,7 @@
     const NUM = /(?<![\p{L}\d_])\d+(?:[.,]\d+)*/gu;
     const blank = (s) => " ".repeat(s.length);
     /* Mask names left to right on the progressively masked text, so a name already recognised
-       (F-20, SAGE2026) can never look like a number in front of the next one (COVID-19) */
+       (F-20, ABC2026) can never look like a number in front of the next one (COVID-19) */
     function maskNames(t, from = 0) {   /* masks only names that start at or after `from`; earlier text is context */
       let out = t.replace(ID, (m, off) => (off >= from ? blank(m) : m)), pos = from;
       for (;;) {
@@ -301,12 +314,20 @@
 
     (D.problems || []).forEach((pr) => {
       const el = pr.id && document.getElementById(pr.id);
-      if (el && sl.contains(el)) add("error", "chart-data", pr.msg);
+      if (el && sl.contains(el)) { add("error", "chart-data", pr.msg); pr.placed = true; }
     });
 
     findings.forEach((f) => { if (f.sev === "error") result.ok = false; });
     result.slides.push({ n: i + 1, title, steps: nSteps, findings });
   }
   D.goto(0, 0);
+
+  (D.problems || []).forEach((pr) => { if (!pr.placed) result.deck.push({ sev: "error", code: "chart-data", msg: pr.msg }); });
+  /* Collected by the listener deck.py puts first in <head>: an exception stops the rest of its script */
+  (window.__DECK_ERRORS__ || []).forEach((msg) => result.deck.push({ sev: "error", code: "script", msg }));
+  if (document.fonts) document.fonts.forEach((f) => {
+    if (f.status === "error") result.deck.push({ sev: "warn", code: "font", msg: `The font "${f.family}" (${f.weight}) failed to load; the check measured a fallback font.` });
+  });
+  if (result.deck.some((f) => f.sev === "error")) result.ok = false;
   finish();
 })();

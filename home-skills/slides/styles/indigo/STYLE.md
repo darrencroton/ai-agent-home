@@ -1,6 +1,6 @@
 # Style: indigo (default)
 
-The look of the OzGrav 2026 talk "Agents do the work. You stay in charge." (<https://darrencroton.github.io/ozgrav-2026-ai-talk/>):
+The default style:
 
 - white slides with indigo headings and one warm orange accent
 - a starfield title slide on an indigo gradient
@@ -21,30 +21,31 @@ Build the gallery to see every component: `python3 scripts/deck.py gallery --sty
 | `--panel`, `--callout`, `--line` | #f7f8ff, #eef2ff, #e5e7eb | Card fills, callout fills, rules |
 | `--good-*`, `--mixed-*`, `--bad-*` | green, amber, red pairs | Status pills only |
 
-- Headings use `--head` (Raleway 800, loaded from Google Fonts; offline it falls back to Helvetica Neue).
-- Body text uses `--body` (Helvetica Neue / Arial) at 21px; dense lists use 19px.
-- Code uses `--mono` (SF Mono / Menlo); equations use `--math` (STIX Two Math, which macOS includes).
+- Headings use `--head`: Raleway 800, embedded in every deck from `fonts/` (SIL Open Font License, `fonts/OFL.txt`), so it looks the same offline and on any machine.
+- Body text uses `--body` (Helvetica Neue, else Arial) at 21px; dense lists use 19px.
+- Code uses `--mono` (SF Mono, Menlo or Consolas); equations use `--math` (STIX Two Math or Cambria Math).
+- The body, code and maths fonts are the machine's own, so their widths differ a little between macOS, Windows and Linux. When a slide is tight, run the final `check` on the kind of machine that will present.
 
 **Use the accent sparingly.** It marks the human's decisions, the rule being taught, and the one number that matters. If everything is orange, nothing is.
 
 ## Voice
 
-- Each slide has a kicker: a small orange label for context (in the OzGrav talk, "You told us" or a repository link).
+- Each slide has a kicker: a small orange label for context (such as "You told us", or a link to the repository the slide is about).
 - The `h2` is the claim.
 - The body is the evidence, and a callout or banner says what it means.
 - If the deck has a rule or idea to call back, it goes in a `.rule` pill. That is optional, and only if the material supplies one.
 
 ## Snippets
 
-The snippets use placeholders. The comments give the OzGrav talk's version as an example of each, not as content to reuse.
+The snippets use placeholders. The comments give an example of each, not content to reuse.
 
 Title slide:
 
 ```html
 <section class="slide title" data-title="Title">
   <svg class="stars" data-stars="260" data-decor></svg>
-  <div class="eyebrow">Event or context</div>                 <!-- e.g. "2026 OzGrav Annual Retreat · AI agents for physics research" -->
-  <h1>The message,<br>in a few words.</h1>                   <!-- e.g. "Agents do the work. You stay in charge." -->
+  <div class="eyebrow">Event or context</div>                 <!-- e.g. "Annual Meeting 2026 · Methods session" -->
+  <h1>The message,<br>in a few words.</h1>                   <!-- e.g. "Small pilots, then full rollout." -->
   <p class="sub">One-line tagline.</p>
   <div class="chips"><span>Format</span><span><b>What follows</b> · length</span></div>   <!-- optional -->
   <p class="speaker"><span class="name">Speaker name</span><span class="aff">Department<br>Institution</span></p>
@@ -86,7 +87,7 @@ A claim against its evidence, then the rule:
   <p>“A quotation or principle that names the point.”<span class="src">Where it is from</span></p>
   <span class="rule">Short rule</span>
 </div>
-<!-- In the OzGrav talk: "Done! All 47 tests pass" against a diff that loosened a test tolerance. -->
+<!-- e.g. a summary saying "every target met" against the table showing two missed -->
 ```
 
 A ladder: headed cards in rising heights. Set the heights per slide in `#deck-local`.
@@ -140,8 +141,6 @@ Loops and branches (such as a slice → build → audit → review → approve l
 - colours: boxes `#f7f8ff` with stroke `#e5e7eb`; gate boxes `#fff4e5` with stroke `#fed7aa`; human boxes white with a 2.5px `#ea580c` stroke and an orange `YOU` tab
 - arrows: `#5458c9` forward and `#ea580c` back, with `marker-end` arrowheads
 - text: 17px bold `#45427a`, with 12.5px `#5f5d66` sub-labels
-
-See the OzGrav deck's "What counts as done?" slide.
 
 ## Extras
 

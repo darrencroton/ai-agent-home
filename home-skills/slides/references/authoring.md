@@ -17,14 +17,14 @@ How a deck file is put together, and how to fix what `deck.py check` finds. Comp
 | `<!-- slides:engine-js -->` … | No | Navigation, notes, footer, sources, charts API |
 | `<script id="deck-charts">` | Yes | Calls to `Deck.charts.*` (runs after the engine) |
 
-Put images, screenshots and embedded pages in `assets/` beside the deck, and refer to them as `assets/<file>`. To trim a figure's margins or shrink a large image without extra packages, use `sips` on macOS:
+Put images, screenshots and embedded pages in `assets/` beside the deck, and refer to them as `assets/<file>`. To trim a figure's margins or shrink a large image, use whatever image tool the machine has, without installing one:
 
-- `sips --cropToHeightWidth 900 1200 in.png --out assets/out.png` crops around the centre.
-- `sips -Z 1600 in.png --out assets/out.png` caps the longest side.
+- macOS: `sips --cropToHeightWidth 900 1200 in.png --out assets/out.png` crops around the centre; `sips -Z 1600 in.png --out assets/out.png` caps the longest side.
+- ImageMagick, where installed: `magick in.png -gravity center -crop 1200x900+0+0 assets/out.png`; `magick in.png -resize 1600x1600 assets/out.png`.
 
 Write the result into `assets/`; never edit the source image in place.
 
-A CSS crop also works. Give the image a fixed box and use `object-fit: cover` with `object-position`, for example `<img src="assets/fig.png" style="width: 520px; height: 360px; object-fit: cover; object-position: 50% 30%;">`. That only hides part of the image: the full file is still published. Crop with `sips` when the hidden part must not be published. `check` reports any local reference that is missing, or that points outside the deck folder.
+A CSS crop also works. Give the image a fixed box and use `object-fit: cover` with `object-position`, for example `<img src="assets/fig.png" style="width: 520px; height: 360px; object-fit: cover; object-position: 50% 30%;">`. That only hides part of the image: the full file is still published. Crop the file itself (above) when the hidden part must not be published. `check` reports any local reference that is missing, or that points outside the deck folder.
 
 ## deck-config
 
@@ -46,11 +46,11 @@ A CSS crop also works. Give the image a fixed box and use `object-fit: cover` wi
 ## Slides
 
 ```html
-<section class="slide" data-title="Career stage">           <!-- data-title: unique, short; used by notes, checks, CSS -->
-  <div class="part"><b>Part 1</b> · How I code</div>          <!-- optional part label -->
+<section class="slide" data-title="Usage by team">          <!-- data-title: unique, short; used by notes, checks, CSS -->
+  <div class="part"><b>Part 1</b> · The pilot</div>           <!-- optional part label -->
   <header>
     <div class="kicker">You told us</div>
-    <h2>PhD students use AI for coding far more often</h2>   <!-- the claim -->
+    <h2>Engineers use the platform far more often than managers</h2>   <!-- the claim -->
     <p class="lead">Optional one-line lead.</p>
   </header>
   … body …
@@ -87,7 +87,7 @@ In the URL, `#5` opens slide 5, `#5.2` opens it with two steps shown, and `#5.99
 - Prefer file names relative to the work over absolute paths. `deck.py public` strips `data-source` from public copies anyway.
 - An empty `data-source=""` is not a source: the checker warns about it.
 - Use `data-nosource` for numbers that are not claims (dates, clock times, list labels). Some names are recognised as names, not numbers, and need no annotation:
-  - letters joined directly to digits (`SAGE26`, `D58`, `v1.6`, `r01`, in any alphabet)
+  - letters joined directly to digits (`ABC26`, `D58`, `v1.6`, `r01`, in any alphabet)
   - a hyphenated name whose letters include a capital (`F-20`, `COVID-19`)
 
   Anything else is counted, including a number with a unit after it (`78k`, `24.3M`) or a lowercase hyphenation (`km-20`), so when in doubt the checker warns.
@@ -118,11 +118,11 @@ Technical decks show the equation, the code that implements it, and the change. 
 `Deck.charts` draws into an `<svg id="…" width="100%">`. Colours come from the style's `--chart-1` to `--chart-6` and `--chart-highlight`.
 
 ```js
-Deck.charts.hbar("worries", [["Losing skills", 42], ["Plausible but wrong", 30]], { total: 58 });
+Deck.charts.hbar("concerns", [["Cost", 23], ["Training time", 18]], { total: 40 });
 //   options: labelWidth 270, barMax 200, rowHeight 32, highlight 0 (index drawn in the highlight colour; null for none), format(v)
-Deck.charts.hist("conf", [0, 0, 4, 12, 10], { title: "Have used an agent", subtitle: "26 answered · average 4.2" });
+Deck.charts.hist("conf", [1, 3, 8, 6, 4], { title: "Confidence, 1 to 5", subtitle: "22 answered · average 3.4" });
 //   options: labels (x ticks, default 1..n), color, barWidth 58, gap 14
-Deck.charts.stacked("freq", [["PhD students", [14, 1, 3, 1, 1]]], ["Daily", "Weekly", "Monthly", "Tried", "Never"], { darkText: [2, 3] });
+Deck.charts.stacked("freq", [["Engineers", [9, 4, 2, 1, 0]]], ["Daily", "Weekly", "Monthly", "Tried", "Never"], { darkText: [2, 3] });
 //   options: colors, labelWidth 210, barWidth 530, rowHeight 76, barHeight 46, unit "people", darkText (segment indices with dark labels)
 ```
 
@@ -131,19 +131,18 @@ Each helper sets a `viewBox` if the svg has none. Every mark has a hover tooltip
 For diagrams (loops, branches, ladders with arrows), write SVG by hand:
 
 - Use a `viewBox`, `role="img"` and an `aria-label`.
-- Take colours from the style's palette.
+- Take colours from the style's palette (the style's `STYLE.md` → *Diagrams*).
 - Use the body font, and put `marker-end` arrows on the paths.
-
-The OzGrav deck's Mode A and Mode B loop diagrams are good models.
+- Keep text at 12px or more as drawn: `check` scales SVG text by the svg's size, and warns.
 
 ## Embedded pages
 
 To show a live page (a tool, an interactive figure) inside the deck:
 
 ```html
-<section class="slide bleed" data-title="Explorer, live">
+<section class="slide bleed" data-title="Demo, live">
   <div class="live-wrap"><iframe data-src="assets/demo.html" title="The finished page, live"></iframe></div>
-  <span class="live live-corner">Live: Explorer</span>
+  <span class="live live-corner">Live: demo</span>
 </section>
 ```
 
@@ -173,6 +172,8 @@ Moving the mouse off the iframe also returns the keyboard to the deck. The deck 
 
 | Finding | Usual fixes, in order of preference |
 |---|---|
+| `script`, `chart-data` (error, reported for the deck or a slide) | A script threw an exception, which also stops the scripts after it in that block, or a chart call names no `<svg>` or has bad data. Fix the call the message names. |
+| `font` (warning, for the deck) | A font failed to load, so the check measured a fallback font. Fix the style's font file before trusting the layout. |
 | `overflow`, `clipped` (error) | Cut words. Then use a smaller component (`.card.mini`, `ul.tight`). Then reduce the font size for that slide only. Never let text run under the footer. |
 | `gap`: space below the content | Add `.spread` to the slide. Or let the main block grow (`.grow` with content that fills, such as a larger chart or figure). Or add the missing callout or banner the slide needs. Or move content up from a crowded neighbour. |
 | `band`: a hole between blocks | Usually a `.push` element or a vertically centred grid. Use `.spread`, or remove `align-items: center`, or put the parts closer together. |

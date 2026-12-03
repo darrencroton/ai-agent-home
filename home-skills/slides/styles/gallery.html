@@ -2,7 +2,7 @@
      Built per style with: deck.py gallery --style <name> --out <dir> (which also writes the embedded page
      assets/gallery-embed.html). A style must render it with no errors from deck.py check before it is
      used for a real deck; components a style does not support are listed in its STYLE.md.
-     The values are made up for illustration; their "sources" are illustrative too. -->
+     The values are invented (a team survey about a new data platform); their "sources" are invented too. -->
 
 <section class="slide title" data-title="Title">
   <svg class="stars" data-stars="260" data-decor></svg>
@@ -26,14 +26,14 @@
   </header>
   <div class="grid grow" style="grid-template-columns: 330px 1fr; gap: 40px;">
     <div class="stack">
-      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column F">26 <small>of 58</small></div><p>.stat with a <strong>.big</strong> number and a line of context.</p></div>
-      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column G">24 <small>of 58</small></div><p>Each number carries a data-source for checking.</p></div>
-      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column I">33 <small>of 58</small></div><p>Three tiles fill the column; two leave a hole.</p></div>
+      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column F">31 <small>of 40</small></div><p>.stat with a <strong>.big</strong> number and a line of context.</p></div>
+      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column G">17 <small>of 40</small></div><p>Each number carries a data-source for checking.</p></div>
+      <div class="stat frag" data-frag="1"><div class="big" data-source="survey.csv, column I">22 <small>of 40</small></div><p>Three tiles fill the column; two leave a hole.</p></div>
     </div>
     <div class="stack frag" data-frag="2">
       <div>
         <p class="chart-title">.chart-title: the question the chart answers</p>
-        <p class="chart-sub">.chart-sub: who answered and how. 58 of 58.</p>
+        <p class="chart-sub">.chart-sub: who answered and how. 40 of 40.</p>
         <svg id="g-hbar" width="100%" data-source="survey.csv, column H"></svg>
       </div>
       <div class="callout"><p><strong>.callout:</strong> what the chart means, in one sentence.</p></div>
@@ -49,11 +49,11 @@
     <p class="lead">.lead: one line under the title, with <a href="https://example.org">a link</a> and a <span class="tag" style="display: inline;">.tag</span>.</p>
   </header>
   <div class="tiles">
-    <div class="stat"><div class="big" data-source="work log, summary">5 <small>days</small></div><p>.tiles: a row of stats</p></div>
-    <div class="stat"><div class="big" data-source="work log, plans">54</div><p>plans</p></div>
-    <div class="stat"><div class="big" data-source="work log, slices">100</div><p>slices</p></div>
-    <div class="stat"><div class="big" data-source="git diff --stat">~78k</div><p>lines</p></div>
-    <div class="stat"><div class="big" data-source="test count">834</div><p>tests</p></div>
+    <div class="stat"><div class="big" data-source="work log, summary">12 <small>days</small></div><p>.tiles: a row of stats</p></div>
+    <div class="stat"><div class="big" data-source="work log, tasks">36</div><p>tasks</p></div>
+    <div class="stat"><div class="big" data-source="git log">140</div><p>commits</p></div>
+    <div class="stat"><div class="big" data-source="git diff --stat">~12k</div><p>lines</p></div>
+    <div class="stat"><div class="big" data-source="test count">410</div><p>tests</p></div>
   </div>
   <div class="grid g3">
     <div class="card"><h3>.card</h3><p>A panel for one idea, with a heading and a sentence or two.</p></div>
@@ -112,7 +112,7 @@
     <div class="node gate">Review<small>is it good?</small></div><div class="arr">→</div>
     <div class="node human"><span><span class="badge">YOU</span><br>Approve</span></div>
   </div>
-  <div class="callout callout-warm push"><p><strong>Use SVG for loops and branches</strong> (see the OzGrav deck's Mode A and Mode B diagrams); .flow is for a straight line of steps.</p></div>
+  <div class="callout callout-warm push"><p><strong>Use SVG for loops and branches</strong> (STYLE.md, Diagrams); .flow is for a straight line of steps.</p></div>
 </section>
 
 <section class="slide spread" data-title="Results table">
@@ -140,12 +140,12 @@
     <h2>The same four habits in two settings</h2>
   </header>
   <table class="matrix">
-    <thead><tr><th></th><th>When I code</th><th>When I write</th></tr></thead>
+    <thead><tr><th></th><th>In the pilot</th><th>At full rollout</th></tr></thead>
     <tbody>
-      <tr><td>Plan</td><td>A frozen plan with acceptance criteria</td><td>An outline, and a ledger of claims</td></tr>
-      <tr><td>Do</td><td>One slice at a time</td><td>A paragraph plan, then the prose</td></tr>
-      <tr><td>Test</td><td>Tests, lint, a drift audit</td><td>Every trace checked against its source</td></tr>
-      <tr><td>Review</td><td>Fresh reviewers, another model</td><td>Fresh readers, another model</td></tr>
+      <tr><td>Plan</td><td>One team, one dataset, written goals</td><td>A schedule per team, agreed in advance</td></tr>
+      <tr><td>Do</td><td>Migrate one pipeline at a time</td><td>Migrate team by team</td></tr>
+      <tr><td>Test</td><td>Old and new outputs compared row by row</td><td>The same comparison, automated</td></tr>
+      <tr><td>Review</td><td>A weekly check-in</td><td>A monthly report to the board</td></tr>
     </tbody>
   </table>
   <div class="banner push"><p>The first column is the row label: <strong>keep it to one word</strong>.</p></div>
@@ -157,10 +157,10 @@
     <h2>Each concern maps to what we do about it</h2>
   </header>
   <div class="map grow" style="align-content: space-evenly;">
-    <div class="row"><div class="q">Losing skills</div><div class="arrow">→</div><div class="a">You plan, decide and judge. Your own lists come first.</div></div>
-    <div class="row"><div class="q">Plausible but wrong</div><div class="arrow">→</div><div class="a">Name your own checks first, then read the evidence.</div></div>
-    <div class="row"><div class="q">Supervising students</div><div class="arrow">→</div><div class="a">The same habits, with take-home skills.</div></div>
-    <div class="row"><div class="q">Limits and risks</div><div class="arrow">→</div><div class="a">A sandbox: it writes only inside the exercise folder.</div></div>
+    <div class="row"><div class="q">Cost</div><div class="arrow">→</div><div class="a">A fixed budget per team, reviewed each quarter.</div></div>
+    <div class="row"><div class="q">Training time</div><div class="arrow">→</div><div class="a">Two half-day sessions, then office hours.</div></div>
+    <div class="row"><div class="q">Data security</div><div class="arrow">→</div><div class="a">Data stays in our own region, with access logs.</div></div>
+    <div class="row"><div class="q">Lock-in</div><div class="arrow">→</div><div class="a">Every dataset exports to open formats.</div></div>
   </div>
 </section>
 
@@ -201,8 +201,8 @@
   </header>
   <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 36px; align-items: center;">
     <div class="stack">
-      <div class="question frag" data-frag="1"><p>.question: how many decisions did I make?</p></div>
-      <div class="bignum frag" data-frag="2" data-source="decisions.md">29<small>.bignum small: the context</small></div>
+      <div class="question frag" data-frag="1"><p>.question: how many pipelines broke in the pilot?</p></div>
+      <div class="bignum frag" data-frag="2" data-source="pilot log, incidents">3<small>.bignum small: the context</small></div>
     </div>
     <div class="stack frag" data-frag="3">
       <div class="quote-banner"><p>“.quote-banner: a quotation that carries the point.”</p><span class="src">.src · its source</span></div>
@@ -218,13 +218,13 @@
     <h2>Two statements disagree; a tally shows the split</h2>
   </header>
   <div class="vs">
-    <div class="card"><span class="who">.who: my draft</span><p>“Each aspect is implemented and <strong>ready to apply</strong>.”</p></div>
-    <div class="card"><span class="who">The README</span><p>“It is <strong>in development</strong>; nothing has been submitted.”</p></div>
+    <div class="card"><span class="who">.who: the summary</span><p>“The pilot <strong>met every target</strong>.”</p></div>
+    <div class="card"><span class="who">The data</span><p>“Two of five targets <strong>were missed</strong>.”</p></div>
   </div>
-  <p class="chart-title" style="margin-top: 30px;">.tally: 18 claims, as read by a challenger</p>
-  <div class="tally" data-source="challenger report, table 1">
-    <div style="flex: 2; background: var(--chart-1);">2 stood</div>
-    <div style="flex: 13; background: var(--chart-2);">13 narrowed</div>
+  <p class="chart-title" style="margin-top: 30px;">.tally: 12 claims, as read by a reviewer</p>
+  <div class="tally" data-source="review report, table 1">
+    <div style="flex: 5; background: var(--chart-1);">5 stood</div>
+    <div style="flex: 4; background: var(--chart-2);">4 narrowed</div>
     <div style="flex: 2; background: var(--chart-3); color: var(--ink);">2 open</div>
     <div style="flex: 1.4; background: var(--chart-5);">1 out</div>
   </div>
@@ -238,7 +238,7 @@
   </header>
   <div class="grid grow" style="grid-template-columns: 1fr 1fr; gap: 36px;">
     <div class="shot" style="align-self: start;">
-      <div class="bar"><i></i><i></i><i></i><span>out/explorer.html</span></div>
+      <div class="bar"><i></i><i></i><i></i><span>out/page.html</span></div>
       <img alt="A placeholder screenshot" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='520'%3E%3Crect width='800' height='520' fill='%23f7f8ff'/%3E%3Ccircle cx='400' cy='260' r='120' fill='%237b7fe6'/%3E%3Ctext x='400' y='470' font-size='34' text-anchor='middle' fill='%2345427a' font-family='Helvetica'%3E800 x 520 screenshot%3C/text%3E%3C/svg%3E">
     </div>
     <figure class="figure">
@@ -262,7 +262,7 @@
     <svg id="g-hist" width="100%" data-source="survey.csv, column J"></svg>
     <div>
       <p class="chart-title">How often do you use it?</p>
-      <p class="chart-sub">Share of each group. 53 answered.</p>
+      <p class="chart-sub">Share of each group. 40 answered.</p>
       <svg id="g-stacked" width="100%" data-source="survey.csv, columns B and K"></svg>
     </div>
   </div>
@@ -312,36 +312,36 @@
     <h2>Three steps to start</h2>
   </header>
   <ol class="bigsteps">
-    <li><strong>Join a group</strong> of two to five, and pick a Driver.</li>
-    <li>Run <span class="cmd">./gate check</span> in the second terminal.</li>
-    <li>Read <code>BRIEF.md</code>, then paste its first prompt.</li>
+    <li><strong>Join a group</strong> of two to five, and pick a lead.</li>
+    <li>Run <span class="cmd">make setup</span> in a terminal.</li>
+    <li>Read <code>README.md</code>, then start the first exercise.</li>
   </ol>
   <div class="grid g3" style="margin-top: 20px; gap: 18px;">
     <div class="card mini"><h3>Roles</h3><p><span class="badge">YOU</span>.badge marks the human's decision.</p></div>
-    <div class="card mini"><h3>Commands</h3><ul><li><span class="cmd">./gate unlock</span></li><li><span class="cmd">./gate hint</span></li></ul></div>
+    <div class="card mini"><h3>Commands</h3><ul><li><span class="cmd">make test</span></li><li><span class="cmd">make run</span></li></ul></div>
     <div class="card mini"><h3>.chips</h3><div class="chips"><span>Plan 0:08</span><span>Build 0:26</span></div></div>
   </div>
   <div class="banner push"><p><strong>The deck's message, said one last time.</strong></p></div>
 </section>
 
 <!-- gallery:data
-const WORRIES = [   // 58 answered, up to two choices each
-  ["Losing skills", 42],          // src: survey.csv, column H
-  ["Plausible but wrong", 30],    // src: survey.csv, column H
-  ["Authorship", 12],             // src: survey.csv, column H
-  ["Environmental cost", 10],     // src: survey.csv, column H
-  ["Data privacy", 9]             // src: survey.csv, column H
+const CONCERNS = [   // 40 answered, up to two choices each
+  ["Cost", 23],                   // src: survey.csv, column H
+  ["Training time", 18],          // src: survey.csv, column H
+  ["Data security", 11],          // src: survey.csv, column H
+  ["Lock-in", 7],                 // src: survey.csv, column H
+  ["Support", 5]                  // src: survey.csv, column H
 ];
-const CONFIDENCE = [0, 0, 4, 12, 10];              // src: survey.csv, column J (agent users, 26 answered)
+const CONFIDENCE = [1, 3, 8, 6, 4];                // src: survey.csv, column J (pilot users, 22 answered)
 const FREQ_KEYS = ["Daily", "Weekly", "Monthly", "Tried", "Never"];
-const FREQ = [      // 53 answered
-  ["PhD students", [14, 1, 3, 1, 1]],   // src: survey.csv, columns B and K
-  ["Postdocs", [6, 5, 2, 3, 2]],        // src: survey.csv, columns B and K
-  ["Staff", [4, 2, 3, 1, 5]]            // src: survey.csv, columns B and K
+const FREQ = [      // 40 answered
+  ["Engineers", [9, 4, 2, 1, 0]],       // src: survey.csv, columns B and K
+  ["Analysts", [5, 4, 3, 2, 1]],        // src: survey.csv, columns B and K
+  ["Managers", [2, 3, 3, 1, 0]]         // src: survey.csv, columns B and K
 ];
 -->
 <!-- gallery:charts
-Deck.charts.hbar("g-hbar", WORRIES, { total: 58 });
-Deck.charts.hist("g-hist", CONFIDENCE, { title: "Confidence, 1 to 5", subtitle: "26 answered · average 4.2" });
+Deck.charts.hbar("g-hbar", CONCERNS, { total: 40 });
+Deck.charts.hist("g-hist", CONFIDENCE, { title: "Confidence, 1 to 5", subtitle: "22 answered · average 3.4" });
 Deck.charts.stacked("g-stacked", FREQ, FREQ_KEYS, { darkText: [2, 3] });
 -->
