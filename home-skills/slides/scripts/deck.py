@@ -1456,9 +1456,8 @@ def code_diff(a: argparse.Namespace) -> None:
         else list(range(1, len(hunks) + 1))
     )
     rows, widest = [], 0
+    # each hunk's @@ header marks the break, so no blank row between hunks
     for n in keep:
-        if rows:
-            rows.append("")
         for line in hunks[n - 1]:
             widest = max(widest, len(line.expandtabs(4)))
             cls = {"@": "dim", "-": "del", "+": "add"}.get(line[:1], "")
