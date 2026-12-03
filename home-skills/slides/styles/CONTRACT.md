@@ -56,7 +56,7 @@ It also colours `.foot` and `.deck-sources`.
 
 - `.pair`
 - `.term` (+ `.bar` with `i` and `span`, `pre`, `.ok`, `.add`, `.del`, `.dim`, `.hl`)
-- `.term.code` and `.term.diff`, the panes `deck.py code` writes (+ `.bar .path`, `.ln`, `.gap`)
+- `.term.code` and `.term.diff`, the panes `deck.py code` writes (+ `.bar .path`, `.ln`, `.gap`; `.term.code.wrap` from `--wrap`, with each line a `.cl` and the line-number width in `--ln` on `pre`, wraps long lines under the text)
 - `.pane-paper` (+ `.bar`, `.page`)
 - `.shot` (+ `.bar`, `img`)
 - `.figure` (+ `img`, `figcaption`), `.cap`

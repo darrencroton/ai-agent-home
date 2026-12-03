@@ -18,10 +18,11 @@ Subcommands
   public DECK --out DIR                   DIR/index.html + the assets it uses (DIR new or empty), without notes or
                                           source paths, ready to publish (after approval)
   facts DECK [--json]                     every sourced value (data-source and deck-data src comments)
-  code FILE [--lines R] [--hl R] [--label L]
+  code FILE [--lines R] [--hl R] [--dim-comments] [--wrap] [--label L]
   code --diff OLD NEW [--context N] [--hunks R] [--label L]
                                           print a verbatim code excerpt (line numbers, gaps, highlights) or a
-                                          unified diff as an HTML pane to paste into a slide
+                                          unified diff as an HTML pane to paste into a slide; --wrap wraps
+                                          long lines (prose sources such as LaTeX or Markdown)
   gallery --style S --out DIR             every component of a style on one deck, for review
 
 Screenshots go in <deck dir>/build/<deck name>/check/shots/ (overwritten each run, never deleted). Only the
@@ -526,8 +527,16 @@ def chrome_path() -> str:
 
 
 def chrome(
-    args: list[str], profile: str, timeout: int = 120
+    args: list[str],
+    profile: str,
+    what: str,
+    out: Path | None = None,
+    timeout: int = 120,
 ) -> subprocess.CompletedProcess:
+    """Run headless Chrome on `what` (named in the error), trying once more if it fails.
+
+    Chrome can exit non-zero after writing its output (on macOS a teardown watchdog), so when it
+    writes `out`, a non-empty `out` that this call created or changed counts as success."""
     base = [
         chrome_path(),
         "--headless=new",
@@ -538,12 +547,20 @@ def chrome(
         "--enable-unsafe-swiftshader",
         f"--user-data-dir={tmp_root() / ('profile-' + profile)}",
     ]
-    p = subprocess.run(base + args, capture_output=True, text=True, timeout=timeout)
-    if p.returncode != 0:
-        raise RuntimeError(
-            f"Chrome exited with status {p.returncode}: {p.stderr.strip()[-800:]}"
-        )
-    return p
+    # A file left by an earlier run keeps its mtime, so it can't pass for this call's output
+    before = out.stat().st_mtime_ns if out and out.exists() else None
+    for _attempt in range(2):
+        p = subprocess.run(base + args, capture_output=True, text=True, timeout=timeout)
+        if p.returncode == 0:
+            return p
+        if out and out.is_file():
+            st = out.stat()
+            if st.st_size and st.st_mtime_ns != before:
+                return p
+    tail = "\n    ".join(p.stderr.strip().splitlines()[-5:])
+    raise RuntimeError(
+        f"Chrome failed twice on {what} (exit status {p.returncode}); the end of its log:\n    {tail}"
+    )
 
 
 def capture_copy(
@@ -583,6 +600,7 @@ def inspect(deck: Path, thresholds: dict) -> dict:
             page.as_uri(),
         ],
         "inspect",
+        "the layout check",
     )
     m = re.search(
         r'<script type="application/json" id="deck-check-result">(.*?)</script>',
@@ -617,6 +635,8 @@ def screenshots(
                 f"{page.as_uri()}#{n}.{step}",
             ],
             f"shot-{threading.get_ident()}",
+            f"the screenshot of slide {n} step {step}",
+            f,
         )
         if not f.is_file() or f.stat().st_size == 0:
             raise RuntimeError(f"no screenshot for slide {n} step {step}")
@@ -771,6 +791,8 @@ def cmd_pdf(a: argparse.Namespace) -> None:
             book.as_uri(),
         ],
         "pdf",
+        "the PDF",
+        tmp_pdf,
         timeout=600,
     )
     if not tmp_pdf.is_file() or tmp_pdf.stat().st_size == 0:
@@ -1414,7 +1436,10 @@ def esc(t: str) -> str:
     return html.escape(t, quote=False)
 
 
-def pane(kind: str, label: str, source: str, rows: list[str], widest: int) -> str:
+def pane(
+    kind: str, label: str, source: str, rows: list[str], widest: int, ln: int = 0
+) -> str:
+    """The pane's HTML; `ln` (the line-number width in characters) is set on <pre> for --wrap."""
     print(
         f"{len(rows)} lines, widest {widest} characters: about "
         f"{round(widest * CHAR_EM * 15 + TERM_PAD)}px wide at 15px, "
@@ -1424,13 +1449,18 @@ def pane(kind: str, label: str, source: str, rows: list[str], widest: int) -> st
     return (
         f'<div class="term {kind}" data-source="{html.escape(source)}">\n'
         f'  <div class="bar"><i></i><i></i><i></i><span class="path">{esc(label)}</span></div>\n'
-        "<pre>" + "\n".join(rows) + "</pre>\n</div>"
+        + (f'<pre style="--ln: {ln}ch">' if ln else "<pre>")
+        + "\n".join(rows)
+        + "</pre>\n</div>"
     )
 
 
 def code_diff(a: argparse.Namespace) -> None:
-    if a.file or a.lines is not None or a.hl is not None or a.dim_comments:
-        die("--diff takes two files, and no FILE, --lines, --hl or --dim-comments", 2)
+    if a.file or a.lines is not None or a.hl is not None or a.dim_comments or a.wrap:
+        die(
+            "--diff takes two files, and no FILE, --lines, --hl, --dim-comments or --wrap",
+            2,
+        )
     if a.context < 0:
         die("--context must be 0 or more", 2)
     old_p, new_p = a.diff
@@ -1520,7 +1550,13 @@ def code_excerpt(a: argparse.Namespace) -> None:
     label = a.label or a.file
     where = ", ".join(f"{lo}–{hi}" if lo != hi else f"{lo}" for lo, hi in spans)
     word = "line" if len(spans) == 1 and spans[0][0] == spans[0][1] else "lines"
-    print(pane("code", label, f"{label}, {word} {where}", rows, widest))
+    source = f"{label}, {word} {where}"
+    if a.wrap:
+        # each line a block, so long lines wrap with a hanging indent (style.css)
+        rows = [f'<span class="cl">{r}</span>' for r in rows]
+        print(pane("code wrap", label, source, rows, widest, w))
+    else:
+        print(pane("code", label, source, rows, widest))
 
 
 def cmd_code(a: argparse.Namespace) -> None:
@@ -1712,6 +1748,11 @@ def main() -> None:
         "--dim-comments",
         action="store_true",
         help='dim whole-line comments (lines starting #, //, /*, *, --, %%, ; or """)',
+    )
+    p.add_argument(
+        "--wrap",
+        action="store_true",
+        help="wrap long lines under the text, for prose sources such as LaTeX or Markdown (not with --diff)",
     )
     p.add_argument(
         "--diff",

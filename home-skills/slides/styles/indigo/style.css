@@ -211,6 +211,10 @@ table.data tr.key td { background: var(--accent-soft); }
 .term.code pre, .term.diff pre { white-space: pre; padding: 0 18px; tab-size: 4; }
 .term .ln { display: inline-block; min-width: 2ch; margin-right: 1.5ch; text-align: right; color: #6f6a85; user-select: none; }
 .term .gap { color: #8f8aa3; }
+/* --wrap (prose sources): each line a .cl block; continuation lines hang under the text, past --ln (the line-number width) */
+.term.code.wrap pre { white-space: normal; }
+.term.code.wrap .cl { display: block; white-space: pre-wrap; overflow-wrap: anywhere; padding-left: calc(var(--ln) + 1.5ch); text-indent: calc(-1 * (var(--ln) + 1.5ch)); }
+.term.code.wrap .ln { min-width: var(--ln); text-indent: 0; }
 
 /* Equations: native MathML. .eq centres a display equation with its label on the right. */
 math { font-family: var(--math); font-size: 1.1em; color: var(--indigo-deep); }

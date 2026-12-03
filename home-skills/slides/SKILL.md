@@ -179,7 +179,7 @@ Then take feedback. After each round of changes, re-run `check` (and look at the
 | `pdf DECK [--out F.pdf] [--final-only] [--scale 1.5] [--force]` | Make a PDF with one page per reveal step. It refuses a deck with layout errors (unless `--force`), checks the page count before writing, and replaces an earlier PDF at the same path. |
 | `public DECK --out DIR [--keep-sources] [--allow-paths]` | Stage `DIR/index.html` and the assets it uses, with no notes or source paths. `DIR` must be new or empty. Writes nothing if local paths would leak. |
 | `facts DECK [--json]` | List every `data-source` value and every `src:` line in `deck-data`. |
-| `code FILE [--lines R] [--hl R] [--dim-comments] [--label L]`, `code --diff OLD NEW [--context N] [--hunks R] [--label L]` | Print a verbatim code excerpt or a unified diff as a pane to paste into a slide (see `authoring.md`, *Equations, code and diffs*). |
+| `code FILE [--lines R] [--hl R] [--dim-comments] [--wrap] [--label L]`, `code --diff OLD NEW [--context N] [--hunks R] [--label L]` | Print a verbatim code excerpt or a unified diff as a pane to paste into a slide (see `authoring.md`, *Equations, code and diffs*). `--wrap` wraps long lines, for prose sources such as LaTeX or Markdown. |
 | `gallery --style S --out DIR` | Build a style's component gallery. |
 
 `build/<deck name>/check/` beside the deck holds `report.json` and the screenshots. Each run overwrites them; nothing is deleted. `shots/INDEX.txt` lists the current set, since a removed slide's old screenshot can remain. Chrome's throwaway files and the PDF's page images go in the system temp folder.
