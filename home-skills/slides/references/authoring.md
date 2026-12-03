@@ -17,7 +17,14 @@ How a deck file is put together, and how to fix what `deck.py check` finds. Comp
 | `<!-- slides:engine-js -->` … | No | Navigation, notes, footer, sources, charts API |
 | `<script id="deck-charts">` | Yes | Calls to `Deck.charts.*` (runs after the engine) |
 
-Put images, screenshots and embedded pages in `assets/` beside the deck, and refer to them as `assets/<file>`. `check` reports any local reference that is missing, or that points outside the deck folder.
+Put images, screenshots and embedded pages in `assets/` beside the deck, and refer to them as `assets/<file>`. To trim a figure's margins or shrink a large image without extra packages, use `sips` on macOS:
+
+- `sips --cropToHeightWidth 900 1200 in.png --out assets/out.png` crops around the centre.
+- `sips -Z 1600 in.png --out assets/out.png` caps the longest side.
+
+Write the result into `assets/`; never edit the source image in place.
+
+A CSS crop also works. Give the image a fixed box and use `object-fit: cover` with `object-position`, for example `<img src="assets/fig.png" style="width: 520px; height: 360px; object-fit: cover; object-position: 50% 30%;">`. That only hides part of the image: the full file is still published. Crop with `sips` when the hidden part must not be published. `check` reports any local reference that is missing, or that points outside the deck folder.
 
 ## deck-config
 
@@ -79,7 +86,11 @@ In the URL, `#5` opens slide 5, `#5.2` opens it with two steps shown, and `#5.99
 - A good source is `findings.md, section 3`, `survey.csv, column F (58 rows)`, `decisions.md, D18`, `ledger.md:12`, or a URL.
 - Prefer file names relative to the work over absolute paths. `deck.py public` strips `data-source` from public copies anyway.
 - An empty `data-source=""` is not a source: the checker warns about it.
-- Use `data-nosource` for numbers that are not claims (dates, version numbers, clock times, list labels).
+- Use `data-nosource` for numbers that are not claims (dates, clock times, list labels). Some names are recognised as names, not numbers, and need no annotation:
+  - letters joined directly to digits (`SAGE26`, `D58`, `v1.6`, `r01`, in any alphabet)
+  - a hyphenated name whose letters include a capital (`F-20`, `COVID-19`)
+
+  Anything else is counted, including a number with a unit after it (`78k`, `24.3M`) or a lowercase hyphenation (`km-20`), so when in doubt the checker warns.
 - Numbers inside `code`, `pre` and `.term` are treated as illustrations and are not checked.
 - In `deck-data`, end each value's line with `// src: …`. `deck.py facts` lists both kinds for the numbers check.
 

@@ -238,15 +238,55 @@
     sl.querySelectorAll("[data-source]").forEach((e) => { if (!e.dataset.source.trim()) add("warn", "empty-source", `${desc(e)} has an empty data-source.`); });
 
     /* Numbers on the slide with no data-source (the trace-or-gap rule for decks) */
+    /* Identifiers are names, not claims: letters glued to digits (SAGE26, v1.6, r01, α2), and a hyphenated
+       name whose letters include a capital (F-20, COVID-19), unless it follows a number, where it is a range
+       ("10 MB-20 MB", "10 km-20 km"). When unsure, count the number: a needless warning costs an
+       annotation, a missed one costs a wrong slide. The previous text node's tail gives the context, so a
+       range split by markup ("<b>10</b> MB-20 MB") is still read as a range. */
+    const ID_HYPHEN = /(?<![\p{L}\d_.])(?<!\d\s*)[\p{L}_]*\p{Lu}[\p{L}_]*[-‑]\d[\p{L}\d_]*(?:[-.‑]?\d[\p{L}\d_]*)*/gu;
+    const ID = /(?<![\p{L}\d_.])\p{L}[\p{L}_]*(?:\.?\d[\p{L}\d_]*)+/gu;
+    const NUM = /(?<![\p{L}\d_])\d+(?:[.,]\d+)*/gu;
+    const blank = (s) => " ".repeat(s.length);
+    /* Mask names left to right on the progressively masked text, so a name already recognised
+       (F-20, SAGE2026) can never look like a number in front of the next one (COVID-19) */
+    function maskNames(t, from = 0) {   /* masks only names that start at or after `from`; earlier text is context */
+      let out = t.replace(ID, (m, off) => (off >= from ? blank(m) : m)), pos = from;
+      for (;;) {
+        const re = new RegExp(ID_HYPHEN.source, "gu");
+        re.lastIndex = pos;
+        const m = re.exec(out);
+        if (!m) return out;
+        out = out.slice(0, m.index) + blank(m[0]) + out.slice(m.index + m[0].length);
+        pos = m.index + m[0].length;
+      }
+    }
+    /* Is this text actually rendered? It has boxes (no display:none on it or any ancestor, and display:contents
+       parents are fine), it isn't visibility:hidden (inherited), and no ancestor is fully transparent. */
+    function isShown(textNode, el) {
+      const r = document.createRange();
+      r.selectNodeContents(textNode);
+      if (!r.getClientRects().length) return false;
+      if (getComputedStyle(el).visibility === "hidden") return false;
+      for (let a = el; a && a !== sl.parentElement; a = a.parentElement) if (parseFloat(getComputedStyle(a).opacity) === 0) return false;
+      return true;
+    }
     const untraced = [];
     const tw = document.createTreeWalker(sl, NodeFilter.SHOW_TEXT);
+    const BLOCK = "p, li, dt, dd, td, th, h1, h2, h3, h4, h5, h6, figure, figcaption, blockquote, div, section, header, footer, aside";
+    let tail = "", block = null;
     while (tw.nextNode()) {
       const n = tw.currentNode, p = n.parentElement;
-      if (!p || p.closest(SKIP + ", [data-nosource], code, pre, .term, .cmd") || hidden(p)) continue;
+      if (!p || p.closest(SKIP) || !n.textContent.trim() || !isShown(n, p)) continue;   /* only rendered text gives context */
+      const b = p.closest(BLOCK);
+      if (b !== block) { block = b; tail = ""; }          /* context runs within one block of text only */
+      if (n.previousSibling && n.previousSibling.nodeName === "BR") tail = "";   /* and stops at a line break */
+      const ctx = tail + " ";   /* a space, so text from two nodes never glues into one token */
+      const text = maskNames(ctx + n.textContent, ctx.length);   /* this node masked once, seen with its (already masked) context */
+      tail = text.slice(ctx.length).trimEnd().slice(-4);
+      if (p.closest("[data-nosource], code, pre, .term, .cmd")) continue;
       const traced = p.closest("[data-source]");
       if (traced && traced.dataset.source.trim()) continue;
-      const m = n.textContent.match(/\d+(?:[.,]\d+)*/g);
-      if (m) untraced.push(...m);
+      for (const m of text.matchAll(NUM)) if (m.index >= ctx.length) untraced.push(m[0]);
     }
     if (untraced.length) add(trace ? "warn" : "info", "untraced", `Numbers with no data-source: ${Array.from(new Set(untraced)).join(", ")}`);
 

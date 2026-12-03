@@ -154,7 +154,7 @@ ul.checklist li::before { content: "✓"; position: absolute; left: 20px; top: 1
 
 /* Chips */
 .chips { display: flex; gap: 12px; flex-wrap: wrap; }
-.chips span { padding: 8px 18px; border-radius: 999px; background: var(--callout); color: var(--indigo-deep); font-size: 17px; }
+.chips > span { padding: 8px 18px; border-radius: 999px; background: var(--callout); color: var(--indigo-deep); font-size: 17px; }
 
 /* ---------- Tables ---------- */
 table.matrix { width: 100%; border-collapse: separate; border-spacing: 0 10px; }
@@ -247,7 +247,7 @@ svg text { font-family: var(--body); }
 .slide.title h1 { color: #fff; font-size: 78px; font-weight: 800; letter-spacing: 1px; margin: 38px 0 24px; line-height: 1.05; }
 .slide.title .sub { color: #e0e7ff; font-size: 27px; margin: 0; }
 .slide.title .chips { margin-top: 46px; justify-content: center; }
-.slide.title .chips span { background: rgba(255,255,255,0.14); color: #fff; font-size: 19px; }
+.slide.title .chips > span { background: rgba(255,255,255,0.14); color: #fff; font-size: 19px; }
 .slide.title .speaker { margin: 64px 0 0; }
 .slide.title .speaker .name { display: block; font-family: var(--head); font-weight: 800; font-size: 30px; color: #fdba74; letter-spacing: 0.5px; }
 .slide.title .speaker .aff { display: block; margin-top: 6px; font-size: 17px; line-height: 1.4; color: #c7d2fe; }
