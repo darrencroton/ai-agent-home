@@ -46,7 +46,9 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Physical (symlink-free) path of this clone, so the script behaves the same
+# whether it is run from the clone itself or through the ~/.agents symlink.
+SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 MANIFEST="$SCRIPT_DIR/manifest.yml"
 
 # ── Flags ────────────────────────────────────────────────────────────────────
@@ -88,6 +90,13 @@ act() {
     else
         "$@"
     fi
+}
+
+# Print the physical path of a directory (following symlinks), or nothing if
+# it is not a directory. Uses only `cd -P`/`pwd -P`, so it does not depend on
+# `realpath` (absent on older macOS and some minimal Linux images).
+resolve_dir() {
+    (cd -P "$1" 2>/dev/null && pwd -P) || true
 }
 
 expand_tilde() {
@@ -186,7 +195,7 @@ say ""
 say "Agent home..."
 
 if [[ -e "$AGENT_HOME" || -L "$AGENT_HOME" ]]; then
-    RESOLVED="$(realpath "$AGENT_HOME" 2>/dev/null || true)"
+    RESOLVED="$(resolve_dir "$AGENT_HOME")"
     if [[ "$RESOLVED" == "$SCRIPT_DIR" ]]; then
         note "$AGENT_HOME -> $RESOLVED (ok)"
     else
