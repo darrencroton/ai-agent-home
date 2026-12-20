@@ -141,3 +141,12 @@ Reading failures:
 | Import, illegal-instruction or library errors on the node that do not happen on the login node | Environment built on the other cluster, or a module not loaded inside the script |
 | Network or download failure in the job | Compute nodes have no internet |
 | Pending for a long time, reason `Resources` or `Priority` | No free capacity of that shape, or other work ranks higher: check `showbf`, and shrink the request only if the work genuinely fits in less |
+
+## 7. Inside a sandboxed agent session
+
+When `SANDBOX_RUNTIME=1` is set, the session runs in an OS sandbox (for example a project-manager campaign). If its policy enables Slurm, Slurm is reached through the sandbox as below; otherwise every Slurm command fails at once.
+
+- `sbatch`, `squeue`, `scancel`, `sacct`, `sinfo`, `scontrol show` and `sacctmgr show` work, but `squeue`, `sacct` and `scancel` see only the jobs this sandbox submitted. `srun`, `salloc` and `sinteractive` fail at once: use a short `sbatch` job instead of section 4.
+- The job script must be a file the sandbox can write, and the job runs inside the same sandbox on its compute node. There, `srun` and further submission fail, so run the program directly (`./my_program`, threads, or several processes on one node) rather than through `srun`; multi-node MPI is not available.
+- `--export`, `--export-file` and `--get-user-env` are refused: set variables in the script. `--output`, `--error` and `--input` are opened from inside the sandbox, so they must be writable or readable there; the `%x`, `%j`, `%A`, `%a`, `%N` and `%u` patterns work.
+- `$JOBFS` and the job's `$TMPDIR` are writable; `/tmp` is private to the sandbox. A job that fails before its script starts leaves no output file: read its exit code with `sacct`.
