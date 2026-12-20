@@ -52,7 +52,7 @@ The defaults are traps. A job missing them is accepted and then dies.
 
 ### Account
 
-The user belongs to several Slurm accounts (projects). Jobs without `-A` are charged to the default account. List them with `sacctmgr -nP show assoc user=$USER format=account`. When the work clearly belongs to one project, for example because its data lives in `/fred/<project>`, set `#SBATCH --account=<project>`. If it is unclear which project the work belongs to, ask the user rather than relying on the default.
+Each project has its own Slurm account, and a user may belong to one or several. Jobs without `-A` are charged to the user's default account. List the accounts with `sacctmgr -nP show assoc user=$USER format=account` and the default with `sacctmgr -nP show user $USER format=defaultaccount`. With a single account there is nothing to choose. With several, set `#SBATCH --account=<project>` when the work clearly belongs to one project, for example because its data lives in `/fred/<project>`; if it is unclear, ask the user rather than relying on the default.
 
 ### Memory per core cap
 
