@@ -33,6 +33,7 @@ env/
 private/
 .claude/
 .agents/
+.orchestrator/
 .ai-orchestrator/
 
 # Centralized per-tool settings/hooks — these are rewritten by the tools

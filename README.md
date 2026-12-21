@@ -13,12 +13,13 @@ This repo owns my global `AGENTS.md`, setup script, manifest, and private/local 
   manifest.yml             declarative config: repos to clone, tools to link
   home-skills/             physical private/local skills owned by this repo
   home-config/             physical per-tool settings/hook files (gitignored)
-    claude/settings.json, claude/hooks/pm-poll-guard.py, claude/statusline-command.sh
+    claude/settings.json, claude/statusline-command.sh
     copilot/settings.json
     qwen/settings.json
     opencode/opencode.json
   repos/                   external skill repo clones (gitignored, managed by setup)
     ai-agent-coder/
+    ai-agent-science/
   skills/                  composed public skill catalogue (gitignored, generated)
     <private-skill>  -> ../home-skills/<private-skill>
     <public-skill>   -> ../repos/ai-agent-coder/skills/<public-skill>
@@ -43,16 +44,16 @@ A second, narrower mechanism (`config_links` in the manifest) centralizes indivi
 
 ```text
 ~/.claude/settings.json             -> ~/.agents/home-config/claude/settings.json
-~/.claude/hooks/pm-poll-guard.py    -> ~/.agents/home-config/claude/hooks/pm-poll-guard.py
+~/.claude/hooks/pm-poll-guard.py    -> ~/.agents/repos/ai-agent-coder/skills/project-manager/hooks/pm-poll-guard.py
 ~/.claude/statusline-command.sh     -> ~/.agents/home-config/claude/statusline-command.sh
 ~/.copilot/settings.json            -> ~/.agents/home-config/copilot/settings.json
 ~/.qwen/settings.json               -> ~/.agents/home-config/qwen/settings.json
 ~/.config/opencode/opencode.json    -> ~/.agents/home-config/opencode/opencode.json
 ```
 
-Only use `config_links` for files that are pure preference/config. Files a tool treats as machine-local mutable state (e.g. Codex's `config.toml`, which mixes real settings with an auto-growing per-machine trusted-projects list and a local notify-app path) should stay native rather than being centralized. `home-config/` itself is gitignored — these files get rewritten by the tools at runtime (timestamps, cached state), so they sync across Macs via iCloud on the physical repo directory, not via git commits.
+Only use `config_links` for files that are pure preference/config. Files a tool treats as machine-local mutable state (e.g. Codex's `config.toml`, which mixes real settings with an auto-growing per-machine trusted-projects list and a local notify-app path) should stay native rather than being centralized. `home-config/` itself is gitignored — these files get rewritten by the tools at runtime (timestamps, cached state), so they sync across Macs via iCloud on the physical repo directory, not via git commits. On a fresh git clone they are absent: setup reports each missing source and does not link it. The `pm-poll-guard.py` hook is the exception to `home-config/`: it is code the `project-manager` skill owns, so it is linked straight from the skill repo.
 
-The public reusable skills live in [`ai-agent-coder`](https://github.com/darrencroton/ai-agent-coder); this repo clones and composes them via the manifest. This repo itself is the base install — it is not listed as a repo dependency in its own manifest.
+The public reusable skills live in [`ai-agent-coder`](https://github.com/darrencroton/ai-agent-coder) and [`ai-agent-science`](https://github.com/darrencroton/ai-agent-science); this repo clones and composes them via the manifest. This repo itself is the base install — it is not listed as a repo dependency in its own manifest.
 
 ## Install
 
@@ -76,6 +77,8 @@ It creates the `~/.agents` symlink if absent, creates `repos/`, `home-skills/`, 
 ./setup.sh --check        # verify everything is in place; exit non-zero on problems
 ```
 
+`--check` changes nothing: anything setup would fix, including a stale catalogue link it would remove, is reported as a problem.
+
 Conflict policy: a correct symlink is left alone; a wrong symlink or real file is reported and only replaced with `--force` (or moved aside with `--backup`); a real directory is only ever moved aside with `--backup`. Setup never silently deletes data, and when rebuilding `skills/` it only touches symlinks that point into `home-skills/` or `repos/` — real directories and foreign entries (such as harness-installed system skills) are preserved.
 
 Duplicate skill names across sources abort the run before any catalogue change; disable a source repo in the manifest or rename a skill directory to resolve.
@@ -98,7 +101,7 @@ After setup, these should all resolve:
 
 ls -l ~/.agents ~/.agents/repos ~/.agents/skills
 cat ~/.agents/AGENTS.md
-cat ~/.agents/skills/master-controller/SKILL.md
+cat ~/.agents/skills/code-review/SKILL.md
 
 readlink ~/.claude/skills
 readlink ~/.codex/AGENTS.md

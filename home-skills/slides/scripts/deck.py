@@ -86,14 +86,30 @@ PRESETS = {
     },
 }
 
-LEAK_RES = [
-    re.compile(
-        r"(?<![\w.:/])(?:/Users|/home|/Volumes|/private|/var/folders|/tmp|/mnt|/root)/[^\s\"'<>)]*"
-    ),
-    re.compile(r"(?<![\w/])~/[^\s\"'<>)]+"),
-    re.compile(r"\b[A-Za-z]:\\[^\s\"'<>]+"),
-    re.compile(r"file://[^\s\"'<>)]+", re.I),
-]
+# Top folders whose absolute paths are local to one machine: home, temp and volume folders, and
+# HPC project and scratch storage (/fred is OzSTAR/NT's). `public` adds the deck's own top folder,
+# so a site whose storage has another name is still covered.
+LEAK_ROOTS = (
+    "Users",
+    "home",
+    "Volumes",
+    "private",
+    "var/folders",
+    "tmp",
+    "mnt",
+    "root",
+    "fred",
+    "scratch",
+    "gpfs",
+    "lustre",
+)
+
+
+def _root_re(roots: tuple[str, ...]) -> str:
+    """A regex for the start of an absolute path under one of roots, not inside a URL or path."""
+    return r"(?<![\w.:/])/(?:" + "|".join(re.escape(r) for r in roots) + ")/"
+
+
 # For binary files (images, PDFs), whose compressed bytes match short patterns such as "~/" or
 # "C:\" by chance: only patterns long enough to mean a path (an absolute Unix path, a file URL,
 # or a drive path with at least one named folder). ASCII matching, since a byte such as 0xff
@@ -101,16 +117,27 @@ LEAK_RES = [
 _BIN_PATH = (
     r"[^\x00-\x20\x7f-\xff\"'<>)]"  # a path ends at a control, space or non-ASCII byte
 )
-BINARY_LEAK_RES = [
-    re.compile(
-        r"(?<![\w.:/])(?:/Users|/home|/Volumes|/private|/var/folders|/tmp|/mnt|/root)/"
-        + _BIN_PATH
-        + "*",
-        re.ASCII,
-    ),
-    re.compile(r"file://" + _BIN_PATH + "+", re.I | re.ASCII),
-    re.compile(r"\b[A-Za-z]:\\[\w .-]{3,}\\" + _BIN_PATH + "*", re.ASCII),
-]
+
+
+def leak_patterns(
+    roots: tuple[str, ...] = LEAK_ROOTS,
+) -> tuple[list[re.Pattern], list[re.Pattern]]:
+    """The local-path patterns for text, and the long-match-only ones for binary files."""
+    text = [
+        re.compile(_root_re(roots) + r"[^\s\"'<>)]*"),
+        re.compile(r"(?<![\w/])~/[^\s\"'<>)]+"),
+        re.compile(r"\b[A-Za-z]:\\[^\s\"'<>]+"),
+        re.compile(r"file://[^\s\"'<>)]+", re.I),
+    ]
+    binary = [
+        re.compile(_root_re(roots) + _BIN_PATH + "*", re.ASCII),
+        re.compile(r"file://" + _BIN_PATH + "+", re.I | re.ASCII),
+        re.compile(r"\b[A-Za-z]:\\[\w .-]{3,}\\" + _BIN_PATH + "*", re.ASCII),
+    ]
+    return text, binary
+
+
+LEAK_RES, BINARY_LEAK_RES = leak_patterns()
 
 
 def die(msg: str, code: int = 1) -> None:
@@ -264,8 +291,16 @@ def strip_comments(text: str, keep=None) -> str:
     return "".join(out)
 
 
+# The block markers exactly as deck.py writes them (replace_block finds them by this exact text),
+# so a working note that only starts like one, e.g. "<!-- slides:style TODO -->", is not kept.
+MARKERS = {m for pair in MARK.values() for m in pair if m.endswith("-->")}
+STYLE_OPEN = re.compile(
+    re.escape(MARK["style"][0]) + r' name="[A-Za-z0-9][A-Za-z0-9_-]*" -->'
+)
+
+
 def is_marker(comment: str) -> bool:
-    return bool(re.match(r"<!--\s*/?slides:", comment))
+    return comment in MARKERS or bool(STYLE_OPEN.fullmatch(comment))
 
 
 def strip_blocks(doc: str) -> str:
@@ -442,7 +477,7 @@ def asset_closure(deck: Path, doc: str, clean=None) -> tuple[list[str], list[str
 
 
 def leaks(text: str, patterns: list[re.Pattern] = LEAK_RES) -> list[str]:
-    """The local paths (home folders, temp folders, drive paths, file URLs) found in text."""
+    """The local paths (under LEAK_ROOTS, ~/, drive paths, file URLs) found in text."""
     found: list[str] = []
     for r in patterns:
         found += r.findall(text)
@@ -464,18 +499,20 @@ TEXT_SUFFIXES = {
 }
 
 
-def file_leaks(f: Path) -> list[str]:
+def file_leaks(
+    f: Path,
+    patterns: tuple[list[re.Pattern], list[re.Pattern]] = (LEAK_RES, BINARY_LEAK_RES),
+) -> list[str]:
     """Local paths in a file: all patterns for text (UTF-8, or a known text type in any encoding),
-    the long ones for binary files."""
+    the long ones for binary files. patterns is a (text, binary) pair from leak_patterns()."""
+    text_res, binary_res = patterns
     data = f.read_bytes()
     try:
-        return leaks(data.decode("utf-8"))
+        return leaks(data.decode("utf-8"), text_res)
     except UnicodeDecodeError:
         if f.suffix.lower() in TEXT_SUFFIXES:
-            return leaks(data.decode("utf-8", errors="replace"))
-        return leaks(
-            data.decode("latin-1"), BINARY_LEAK_RES
-        )  # latin-1 keeps every byte
+            return leaks(data.decode("utf-8", errors="replace"), text_res)
+        return leaks(data.decode("latin-1"), binary_res)  # latin-1 keeps every byte
 
 
 # ---------------------------------------------------------------- new
@@ -671,8 +708,12 @@ def tmp_root() -> Path:
 
 def chrome_path() -> str:
     env = os.environ.get("SLIDES_CHROME")
-    cands = [env] if env else []
-    cands += [  # macOS, then Windows, then whatever is on PATH (Linux and others)
+    if env:  # a path or a command on PATH; never silently replaced by another browser
+        found = shutil.which(env)
+        if not found:
+            die(f"SLIDES_CHROME={env} is not an executable file or a command on PATH")
+        return found
+    cands = [  # macOS, then Windows, then whatever is on PATH (Linux and others)
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
     ]
@@ -698,7 +739,7 @@ def chrome_path() -> str:
         )
     ]
     for c in cands:
-        if c and Path(c).exists():
+        if c and shutil.which(c):
             return c
     die("Google Chrome or Chromium not found; set SLIDES_CHROME to the browser binary")
     return ""
@@ -806,7 +847,12 @@ def inspect(deck: Path, thresholds: dict) -> dict:
         die(
             "the checker produced no result (the deck's scripts may have failed; open it in a browser and read the console)"
         )
-    return json.loads(m.group(1))
+    res = json.loads(m.group(1))
+    if res.get("errors"):  # the deck could not be measured at all (e.g. no window.Deck)
+        for e in res["errors"]:
+            print(f"ERROR {e}")
+        sys.exit(1)
+    return res
 
 
 def screenshots(
@@ -882,10 +928,6 @@ def cmd_check(a: argparse.Namespace) -> None:
         if v is not None
     }
     res = inspect(deck, th)
-    if res.get("errors"):
-        for e in res["errors"]:
-            print(f"ERROR {e}")
-        sys.exit(1)
     counts = {"error": len(problems), "warn": 0, "info": 0}
     lines = [f"  ERROR asset: {p}" for p in problems]
     for f in res.get("deck", []):
@@ -1346,6 +1388,9 @@ def strip_notes(text: str) -> tuple[str, int]:
 
 def sanitize(doc: str, keep_sources: bool) -> tuple[str, int, int, int]:
     doc, n_notes = strip_notes(doc)
+    # A raw scan, independent of the parser that stripped them. Deliberately broad: refusing a deck
+    # whose aside merely mentions "notes" (class="side-notes") is safer than missing real notes
+    # written in markup the parser reads differently from a browser (e.g. duplicate class attributes)
     if re.search(r"<aside\b[^>]*\bnotes\b", doc, re.I):
         die(
             "speaker notes remain after stripping (unusual markup?); fix the deck's aside.notes and retry"
@@ -1455,11 +1500,12 @@ def cmd_public(a: argparse.Namespace) -> None:
             shutil.copyfile(deck.parent / rel, dst)
     # Validate exactly what would be published: every file, since PDF and image metadata can hold
     # local paths too
+    patterns = leak_patterns(tuple(dict.fromkeys(LEAK_ROOTS + (deck.parts[1],))))
     found, notes, comments = [], 0, 0
     for f in sorted(stage.rglob("*")):
         if not f.is_file():
             continue
-        found += [f"{p}   (in {f.relative_to(stage)})" for p in file_leaks(f)]
+        found += [f"{p}   (in {f.relative_to(stage)})" for p in file_leaks(f, patterns)]
         if f.suffix.lower() in {".html", ".htm"}:
             text = f.read_text(encoding="utf-8", errors="replace")
             notes += notes_left(text)
@@ -2024,7 +2070,7 @@ def main() -> None:
         a.fn(a)
     except subprocess.TimeoutExpired as e:
         die(f"the browser timed out: {e}")
-    except RuntimeError as e:
+    except (RuntimeError, OSError) as e:
         die(str(e))
 
 

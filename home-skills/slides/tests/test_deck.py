@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,10 @@ class CommentTests(unittest.TestCase):
         self.assertEqual(deck.comments_left(deck.strip_comments(text)), 0)
 
     def test_block_markers_are_kept_when_asked(self):
-        text = "<!-- slides:engine-css -->x<!-- /slides:engine-css --><!-- note -->"
+        text = (
+            "<!-- slides:engine-css -->x<!-- /slides:engine-css --><!-- note -->"
+            "<!-- slides: cut if running late --><!-- slides:style TODO check -->"
+        )
         self.assertEqual(
             deck.strip_comments(text, keep=deck.is_marker),
             "<!-- slides:engine-css -->x<!-- /slides:engine-css -->",
@@ -140,6 +144,33 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("−1".encode(), r.stdout)
 
+    def test_public_refuses_a_deck_with_local_paths_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            r = run_deck("new", str(root), "--title", "Test deck", "--name", "t")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            page = root / "t.html"
+            doc = page.read_text(encoding="utf-8")
+            page.write_text(
+                doc.replace("</h1>", " /fred/oz999/me/run.py</h1>", 1), encoding="utf-8"
+            )
+            out = root / "public"
+            r = run_deck("public", str(page), "--out", str(out))
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("/fred/oz999/me/run.py", r.stdout)
+            self.assertFalse(out.exists())
+
+    def test_update_engine_and_restyle_leave_a_current_deck_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = run_deck("new", d, "--title", "Test deck", "--name", "t")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            page = Path(d) / "t.html"
+            before = page.read_bytes()
+            for args in (("update-engine",), ("restyle", "--style", "indigo")):
+                r = run_deck(*args, str(page))
+                self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(page.read_bytes(), before)
+
     def test_style_fonts_are_embedded_not_linked(self):
         block = deck.style_block("indigo")
         self.assertIn("data:font/woff2;base64,", block)
@@ -197,6 +228,22 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("noSuchFunction", r.stdout)
         self.assertRegex(r.stdout, r"untraced: Numbers with no data-source: .*37")
         self.assertRegex(r.stdout, r'small-text: SVG text "tiny" .* is 4(\.0)?px')
+
+    def test_pdf_has_a_page_per_reveal_state_or_per_slide_when_final_only(self):
+        slide = '<section class="slide" data-title="S"><header><h2>Claim</h2></header><p class="frag" data-frag="1">a</p></section>\n'
+        with tempfile.TemporaryDirectory() as d:
+            # 3 slides: the template's 2 (one with a reveal) and this one, with a reveal
+            page = self.make_deck(Path(d), slide)
+            summaries = []
+            for args in ((), ("--final-only", "--out", str(Path(d) / "final.pdf"))):
+                r = run_deck("pdf", str(page), *args)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                summaries.append(
+                    re.search(
+                        r"(\d+) slides, (\d+) states, (\d+) PDF pages", r.stdout
+                    ).groups()
+                )
+        self.assertEqual(summaries, [("3", "5", "5"), ("3", "3", "3")])
 
     def test_public_copy_runs_and_keeps_scripts_intact(self):
         slide = '<section class="slide" data-title="S"><header><h2>Claim</h2></header><svg id="c" width="100%" data-source="a.csv"></svg></section>\n'

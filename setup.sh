@@ -21,6 +21,9 @@
 #   5. links each tool registered under tool_links to the shared home:
 #        <config_dir>/<instructions_link> -> <agent_home>/AGENTS.md
 #        <config_dir>/<skills_link>       -> <agent_home>/skills
+#   6. links each config_links entry (an individual settings/hook file) from
+#      its native location to its source under <agent_home>; a missing
+#      source is reported, never linked.
 #
 # The script is idempotent — safe to re-run at any time.
 #
@@ -62,7 +65,7 @@ for arg in "$@"; do
         --backup)    BACKUP=1 ;;
         --no-update) NO_UPDATE=1 ;;
         --check)     CHECK=1 ;;
-        -h|--help)   sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)   sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "ERROR: unknown flag: $arg (try --help)" >&2; exit 2 ;;
     esac
 done
@@ -105,6 +108,52 @@ expand_tilde() {
         "~/"*) echo "$HOME/${1#\~/}" ;;
         *) echo "$1" ;;
     esac
+}
+
+# ensure_link <src> <dst> [protect] — create/verify the symlink dst -> src.
+# Conflict policy: a correct link is left alone; a wrong link or a real file
+# is replaced with --force or moved aside with --backup; a real directory, or
+# a real file when protect=1, is only ever moved aside (--backup). Each step
+# is its own command so that, under set -e, a failed rm/mv stops the run
+# rather than being reported as done.
+ensure_link() {
+    local src="$1" dst="$2" protect="${3:-0}" what replaceable=1
+    if [[ -L "$dst" ]]; then
+        if [[ "$(readlink "$dst")" == "$src" ]]; then
+            note "$dst -> $src (ok)"
+            return
+        fi
+        what="a symlink to $(readlink "$dst")"
+    elif [[ -d "$dst" ]]; then
+        what="a real directory"
+        replaceable=0
+    elif [[ -e "$dst" ]]; then
+        what="a real file"
+        if [[ $protect -eq 1 ]]; then replaceable=0; fi
+    elif [[ $CHECK -eq 1 ]]; then
+        fail "$dst missing (expected -> $src)"
+        return
+    else
+        act ln -s "$src" "$dst"
+        note "$dst -> $src (created)"
+        return
+    fi
+
+    if [[ $CHECK -eq 1 ]]; then
+        fail "$dst is $what, expected symlink -> $src"
+    elif [[ $FORCE -eq 1 && $replaceable -eq 1 ]]; then
+        act rm "$dst"
+        act ln -s "$src" "$dst"
+        note "$dst -> $src (replaced $what)"
+    elif [[ $BACKUP -eq 1 ]]; then
+        act mv "$dst" "$dst.backup-$STAMP"
+        act ln -s "$src" "$dst"
+        note "$dst -> $src ($what moved to $(basename "$dst").backup-$STAMP)"
+    elif [[ $replaceable -eq 1 ]]; then
+        fail "$dst is $what; rerun with --force or --backup"
+    else
+        fail "$dst is $what; rerun with --backup (setup never deletes it)"
+    fi
 }
 
 # ── Manifest parsing ─────────────────────────────────────────────────────────
@@ -342,105 +391,24 @@ for entry in "$CATALOGUE_DIR"/*; do
     case "$raw" in
         ../home-skills/*|../repos/*)
             if [[ "$raw" != "$(desired_target "$name")" ]]; then
-                act rm "$entry"
-                note "$name: removed stale link -> $raw"
+                if [[ $CHECK -eq 1 ]]; then
+                    fail "$name: stale link -> $raw (setup would remove it)"
+                else
+                    act rm "$entry"
+                    note "$name: removed stale link -> $raw"
+                fi
             fi
             ;;
     esac
 done
 
-# Create/verify desired links.
+# Create/verify desired links. Real entries here are protected: setup never
+# deletes them, not even with --force.
 for i in ${SKILL_NAMES[@]+"${!SKILL_NAMES[@]}"}; do
-    name="${SKILL_NAMES[$i]}"
-    target="${SKILL_TARGETS[$i]}"
-    entry="$CATALOGUE_DIR/$name"
-
-    if [[ -L "$entry" ]]; then
-        if [[ "$(readlink "$entry")" == "$target" ]]; then
-            note "$name -> $target (ok)"
-        elif [[ $CHECK -eq 1 ]]; then
-            fail "$name points to $(readlink "$entry"), expected $target"
-        else
-            # Foreign symlink occupying a desired name.
-            if [[ $FORCE -eq 1 ]]; then
-                act rm "$entry" && act ln -s "$target" "$entry"
-                note "$name -> $target (replaced foreign link)"
-            elif [[ $BACKUP -eq 1 ]]; then
-                act mv "$entry" "$entry.backup-$STAMP"
-                act ln -s "$target" "$entry"
-                note "$name -> $target (old link backed up)"
-            else
-                fail "$name is a foreign symlink -> $(readlink "$entry"); rerun with --force or --backup"
-            fi
-        fi
-    elif [[ -e "$entry" ]]; then
-        if [[ $CHECK -eq 1 ]]; then
-            fail "$name exists as a real file/directory, expected symlink -> $target"
-        elif [[ $BACKUP -eq 1 ]]; then
-            act mv "$entry" "$entry.backup-$STAMP"
-            act ln -s "$target" "$entry"
-            note "$name -> $target (real entry backed up to $name.backup-$STAMP)"
-        else
-            # Never delete real skill data, not even with --force.
-            fail "$name is a real file/directory; rerun with --backup (setup never deletes real skill directories)"
-        fi
-    elif [[ $CHECK -eq 1 ]]; then
-        fail "$name missing (expected -> $target)"
-    else
-        act ln -s "$target" "$entry"
-        note "$name -> $target (created)"
-    fi
+    ensure_link "${SKILL_TARGETS[$i]}" "$CATALOGUE_DIR/${SKILL_NAMES[$i]}" 1
 done
 
 # ── 4. Tool links ────────────────────────────────────────────────────────────
-
-# ensure_link <src> <dst> — create/verify symlink with conflict policy:
-# correct link: skip; wrong link/file: fail unless --force (replace) or
-# --backup (move aside); real directory: fail unless --backup.
-ensure_link() {
-    local src="$1" dst="$2"
-    if [[ -L "$dst" ]]; then
-        if [[ "$(readlink "$dst")" == "$src" ]]; then
-            note "$dst -> $src (ok)"
-        elif [[ $CHECK -eq 1 ]]; then
-            fail "$dst points to $(readlink "$dst"), expected $src"
-        elif [[ $FORCE -eq 1 ]]; then
-            act rm "$dst" && act ln -s "$src" "$dst"
-            note "$dst -> $src (replaced old link)"
-        elif [[ $BACKUP -eq 1 ]]; then
-            act mv "$dst" "$dst.backup-$STAMP" && act ln -s "$src" "$dst"
-            note "$dst -> $src (old link backed up)"
-        else
-            fail "$dst points to $(readlink "$dst"); rerun with --force or --backup"
-        fi
-    elif [[ -d "$dst" ]]; then
-        if [[ $CHECK -eq 1 ]]; then
-            fail "$dst is a real directory, expected symlink -> $src"
-        elif [[ $BACKUP -eq 1 ]]; then
-            act mv "$dst" "$dst.backup-$STAMP" && act ln -s "$src" "$dst"
-            note "$dst -> $src (directory backed up to $(basename "$dst").backup-$STAMP)"
-        else
-            fail "$dst is a real directory; rerun with --backup (setup never deletes directories)"
-        fi
-    elif [[ -e "$dst" ]]; then
-        if [[ $CHECK -eq 1 ]]; then
-            fail "$dst is a real file, expected symlink -> $src"
-        elif [[ $FORCE -eq 1 ]]; then
-            act rm "$dst" && act ln -s "$src" "$dst"
-            note "$dst -> $src (replaced file)"
-        elif [[ $BACKUP -eq 1 ]]; then
-            act mv "$dst" "$dst.backup-$STAMP" && act ln -s "$src" "$dst"
-            note "$dst -> $src (file backed up)"
-        else
-            fail "$dst exists as a real file; rerun with --force or --backup"
-        fi
-    elif [[ $CHECK -eq 1 ]]; then
-        fail "$dst missing (expected -> $src)"
-    else
-        act ln -s "$src" "$dst"
-        note "$dst -> $src (created)"
-    fi
-}
 
 say ""
 say "Tool links..."
@@ -490,6 +458,13 @@ for record in ${CONFIG_RECORDS[@]+"${CONFIG_RECORDS[@]}"}; do
     dst_dir="$(dirname "$dst")"
     if [[ ! -d "$dst_dir" ]]; then
         note "parent dir $dst_dir not found — tool not installed, skipping"
+        continue
+    fi
+    # Never link to a missing source: home-config/ is gitignored (absent on a
+    # fresh git clone) and repo-hosted sources vanish if the repo is disabled.
+    # A dangling link would pass --check and, with --force, replace real data.
+    if [[ ! -e "$HOME_REAL/$src_rel" ]]; then
+        fail "source $HOME_REAL/$src_rel missing — not linking $dst"
         continue
     fi
     ensure_link "$AGENT_HOME/$src_rel" "$dst"
