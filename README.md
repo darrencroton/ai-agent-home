@@ -1,8 +1,8 @@
 # AI Agent Home
 
-Private bootstrap and configuration home for coding-agent harnesses.
+Personal bootstrap and configuration home for coding-agent harnesses.
 
-This repo owns my global `AGENTS.md`, setup script, manifest, and private/local skills. It composes skills from external repos into one canonical skill catalogue at `~/.agents/skills` and links Claude Code, Codex, OpenCode, Copilot, Qwen Code, and related tools to the same shared agent environment.
+This repo owns my global `AGENTS.md`, setup script, manifest, and personal skills. The repo is public, so nothing confidential belongs in it. It composes skills from external repos into one canonical skill catalogue at `~/.agents/skills` and links Claude Code, Codex, OpenCode, Copilot, Qwen Code, and related tools to the same shared agent environment.
 
 ## Layout
 
@@ -11,7 +11,7 @@ This repo owns my global `AGENTS.md`, setup script, manifest, and private/local 
   AGENTS.md                global instructions shared by every harness
   setup.sh                 idempotent bootstrap/maintenance script
   manifest.yml             declarative config: repos to clone, tools to link
-  home-skills/             physical private/local skills owned by this repo
+  home-skills/             physical personal skills owned by this repo
   home-config/             physical per-tool settings/hook files (gitignored)
     claude/settings.json, claude/statusline-command.sh
     copilot/settings.json
@@ -21,7 +21,7 @@ This repo owns my global `AGENTS.md`, setup script, manifest, and private/local 
     ai-agent-coder/
     ai-agent-science/
   skills/                  composed public skill catalogue (gitignored, generated)
-    <private-skill>  -> ../home-skills/<private-skill>
+    <personal-skill> -> ../home-skills/<personal-skill>
     <public-skill>   -> ../repos/ai-agent-coder/skills/<public-skill>
 ```
 
@@ -89,7 +89,7 @@ Duplicate skill names across sources abort the run before any catalogue change; 
 
 ## Adding skills
 
-- **Private/local skill**: create `home-skills/<name>/SKILL.md`, re-run `./setup.sh`.
+- **Personal skill** (still publicly visible): create `home-skills/<name>/SKILL.md`, re-run `./setup.sh`.
 - **Public skill**: add it to `ai-agent-coder` (or another manifest repo), push, re-run `./setup.sh`.
 
 ## Validation
@@ -121,5 +121,5 @@ readlink ~/.config/opencode/opencode.json
 - `AGENTS.md`: global instructions used across AI coding assistants
 - `setup.sh`: bootstrap/maintenance script (see above)
 - `manifest.yml`: repos and tool links, read by `setup.sh`
-- `home-skills/`: private skills; each documents itself in its own `SKILL.md`
+- `home-skills/`: personal skills; each documents itself in its own `SKILL.md`
 - Generated directories and local artefacts are excluded via `.gitignore`
