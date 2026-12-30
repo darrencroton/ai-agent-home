@@ -124,7 +124,7 @@ sinteractive --time=00:30:00 --cpus-per-task=4 --mem=16G --gres=gpu:1  # GPU
 ## 6. Monitoring and diagnosis
 
 - `squeue --me`: your queued and running jobs. Check at intervals suited to the job's length; don't loop on it every few seconds. For a pipeline, use `--dependency` rather than polling.
-- `sacct -j <id> --format=JobID,JobName,State,ExitCode,Elapsed,MaxRSS,ReqMem,Timelimit`: state and exit codes of finished jobs. `MaxRSS` is the largest single task, not the node total, so size `--mem` from `jobreport`.
+- `sacct -j <id> --format=JobID,JobName,State,ExitCode,Elapsed,MaxRSS,ReqMem,Timelimit`: state and exit codes of finished jobs. `MaxRSS` is the largest single task, not the node total, but `jobreport` can read lower than it *(measured)*: size `--mem` from the larger of the two.
 - `jobreport <id>`: CPU, memory and GPU efficiency with tips. The same report is appended to the end of every job's output file. Use it to right-size the next submission: memory at about 125% of peak, and for CPU-bound jobs about 75% or better CPU efficiency.
 - `sjob <id>`: full details of a job (wraps `scontrol show job`).
 - Web Job Monitor: <https://supercomputing.swin.edu.au/monitor/> (give the link to the user for live per-node usage).
