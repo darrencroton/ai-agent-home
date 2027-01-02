@@ -28,6 +28,7 @@ These instructions apply to all projects across all AI coding assistants (Claude
 - During multi-step or long-running work, provide concise progress updates: one sentence at each main step describing what you are doing, what you learned, or what you will do next
 - Keep updates sparse and useful; do not narrate trivial actions or repeat obvious status, but do not stay silent through meaningful phases of work
 - If I ask to be kept updated or say "ping me" (when done, if blocked, etc.), and when available, run `ping-me "<one-line summary of outcome or what you need>"` at that point, and check its exit code
+- Public dashboards that follow agents' work (the `dashboard` skill) live in `~/Local/agent-dashboards` on every machine. Each machine has its own clone and shares through GitHub, never through iCloud, and each page is updated from one machine only
 
 ---
 
