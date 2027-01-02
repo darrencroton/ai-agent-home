@@ -122,4 +122,10 @@ readlink ~/.config/opencode/opencode.json
 - `setup.sh`: bootstrap/maintenance script (see above)
 - `manifest.yml`: repos and tool links, read by `setup.sh`
 - `home-skills/`: personal skills; each documents itself in its own `SKILL.md`
+- `.github/workflows/ci.yml`: runs the `slides` tests and a syntax check of `setup.sh` on every push to `main` and every pull request
+- `LICENSE`: see below
 - Generated directories and local artefacts are excluded via `.gitignore`
+
+## License
+
+[MIT](LICENSE), except the Raleway font files bundled with the `slides` skill, which are under the [SIL Open Font License](home-skills/slides/styles/indigo/fonts/OFL.txt).
